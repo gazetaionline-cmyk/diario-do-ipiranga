@@ -13,6 +13,7 @@ import {
   type PortalSection,
 } from './components/CoverSections';
 import { CoverStatsBar } from './components/CoverStatsBar';
+import { NewsArchiveSection } from './components/NewsArchiveSection';
 import { NewspaperHeader } from './components/NewspaperHeader';
 import { PublishAdModal } from './components/PublishAdModal';
 import { SubmitArticleModal } from './components/SubmitArticleModal';
@@ -225,6 +226,11 @@ export function App() {
     [visibleArticles, featuredArticle]
   );
 
+  const coverSecondaryArticles = useMemo(
+    () => secondaryArticles.slice(0, 6),
+    [secondaryArticles]
+  );
+
   const activeAds = useMemo(
     () => ads.filter((ad) => ad.status === 'active'),
     [ads]
@@ -328,7 +334,16 @@ export function App() {
             }}
             onRefresh={loadAll}
           />
-        ) : activeSection !== 'Capa' && activeSection !== 'Notícias' ? (
+        ) : activeSection === 'Notícias' ? (
+          <div className="mx-auto max-w-6xl px-4 py-4">
+            <NewsArchiveSection
+              articles={visibleArticles}
+              selectedCategory={selectedCategory}
+              onOpenArticle={handleOpenArticle}
+              onOpenSubmitArticle={() => setSubmitArticleOpen(true)}
+            />
+          </div>
+        ) : activeSection !== 'Capa' ? (
           <div className="mx-auto max-w-6xl px-4 py-4">
             <SectionLanding
               section={activeSection}
@@ -426,23 +441,34 @@ export function App() {
               </div>
             </section>
 
-            {/* DEMAIS MATÉRIAS EM COLUNAS DE JORNAL */}
-            {secondaryArticles.length > 0 && (
+            {/* DEMAIS MATÉRIAS EM COLUNAS DE JORNAL (máx. 6 recentes na capa) */}
+            {coverSecondaryArticles.length > 0 && (
               <section className="border-b-2 border-[#0f2342] py-8">
                 <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-[#0f2342]/25 pb-1">
                   <h3 className="font-newspaper-title text-xl font-bold uppercase tracking-wide text-[#0f2342]">
                     Últimas Notícias
                   </h3>
-                  <button
-                    type="button"
-                    onClick={() => setSubmitArticleOpen(true)}
-                    className="text-xs font-bold uppercase tracking-wider text-amber-800 hover:underline"
-                  >
-                    + Enviar matéria / opinião
-                  </button>
+                  <div className="flex flex-wrap items-center gap-3">
+                    {secondaryArticles.length > 6 && (
+                      <button
+                        type="button"
+                        onClick={() => setActiveSection('Notícias')}
+                        className="text-xs font-bold uppercase tracking-wider text-[#0f2342] hover:underline"
+                      >
+                        Ver edições anteriores →
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setSubmitArticleOpen(true)}
+                      className="text-xs font-bold uppercase tracking-wider text-amber-800 hover:underline"
+                    >
+                      + Enviar matéria / opinião
+                    </button>
+                  </div>
                 </div>
                 <div className="grid gap-6 md:grid-cols-3">
-                  {secondaryArticles.map((art) => (
+                  {coverSecondaryArticles.map((art) => (
                     <article
                       key={art.id}
                       onClick={() => handleOpenArticle(art)}

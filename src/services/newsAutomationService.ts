@@ -24,9 +24,11 @@ const CATEGORY_FALLBACK_IMAGES: Record<string, string> = {
 };
 
 const DEFAULT_REGIONAL_TOPICS = [
-  { label: 'Ipiranga', query: 'Ipiranga São Paulo' },
-  { label: 'Zona Sul SP', query: 'Zona Sul São Paulo' },
-  { label: 'Cidade SP', query: 'São Paulo cidade trânsito serviços' },
+  { label: 'Cidade', query: 'Ipiranga São Paulo OR Zona Sul São Paulo' },
+  { label: 'Economia', query: 'Economia Brasil comércio negócios São Paulo' },
+  { label: 'Cultura', query: 'Cultura eventos museus teatro São Paulo' },
+  { label: 'Esportes', query: 'Esportes futebol São Paulo campeonato' },
+  { label: 'Tecnologia', query: 'Tecnologia inovação inteligência artificial Brasil' },
 ];
 
 function stripHtml(html: string): string {
@@ -100,7 +102,9 @@ export async function rewriteNewsWithGemini(
   categories: string[],
   geminiApiKey?: string
 ): Promise<Omit<Article, 'id'>> {
-  const defaultCategory = categories[0] || 'Cidade';
+  const defaultCategory = categories.includes(item.topic)
+    ? item.topic
+    : categories[0] || 'Cidade';
   const fallbackArticle: Omit<Article, 'id'> = {
     title: item.title,
     subtitle: `Atualização regional (${item.topic}) — Fonte: ${item.sourceName}`,

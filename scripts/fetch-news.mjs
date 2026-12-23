@@ -11,13 +11,15 @@ import { cert, getApps, initializeApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 
 const TOPICS = [
-  'Ipiranga São Paulo',
-  'Zona Sul São Paulo',
-  'São Paulo cidade serviços trânsito',
+  { category: 'Cidade', query: 'Ipiranga São Paulo OR Zona Sul São Paulo' },
+  { category: 'Economia', query: 'Economia Brasil comércio negócios São Paulo' },
+  { category: 'Cultura', query: 'Cultura eventos museus teatro São Paulo' },
+  { category: 'Esportes', query: 'Esportes futebol São Paulo campeonato' },
+  { category: 'Tecnologia', query: 'Tecnologia inovação inteligência artificial Brasil' },
 ];
 
 const CATEGORIES = ['Cidade', 'Economia', 'Cultura', 'Esportes', 'Tecnologia'];
-const MAX_NEW_PER_RUN = 3;
+const MAX_NEW_PER_RUN = 5;
 
 const CATEGORY_FALLBACK_IMAGES = {
   Cidade:
@@ -93,8 +95,8 @@ function parseRssItems(xml, topic) {
 async function rewriteWithGemini(item, apiKey) {
   const fallback = {
     title: item.title,
-    subtitle: `Cobertura regional (${item.topic}) — Fonte: ${item.sourceName}`,
-    category: 'Cidade',
+    subtitle: `Cobertura ${item.topic} — Fonte: ${item.sourceName}`,
+    category: item.topic,
     author: `Redação Auto • ${item.sourceName}`,
     content: `${item.description || item.title}\n\nCom informações de ${item.sourceName}.`,
   };
@@ -129,7 +131,7 @@ Fonte: ${item.sourceName}`;
     return {
       title: String(parsed.title || fallback.title).slice(0, 120),
       subtitle: String(parsed.subtitle || fallback.subtitle).slice(0, 180),
-      category: CATEGORIES.includes(parsed.category) ? parsed.category : 'Cidade',
+      category: CATEGORIES.includes(parsed.category) ? parsed.category : item.topic,
       author: `Redação IA • ${item.sourceName}`,
       content: String(parsed.content || fallback.content),
     };
@@ -162,11 +164,15 @@ async function main() {
 
   const candidates = [];
   for (const topic of TOPICS) {
-    const rssUrl = `https://news.google.com/rss/search?q=${encodeURIComponent(topic)}&hl=pt-BR&gl=BR&ceid=BR:pt-419`;
+    const rssUrl = `https://news.google.com/rss/search?q=${encodeURIComponent(topic.query)}&hl=pt-BR&gl=BR&ceid=BR:pt-419`;
     const res = await fetch(rssUrl);
     if (!res.ok) continue;
     const xml = await res.text();
-    candidates.push(...parseRssItems(xml, topic));
+    const parsed = parseRssItems(xml, topic.category);
+    const firstNew = parsed.find(
+      (item) => !existingUrls.has(item.link) && !existingTitles.has(item.title.toLowerCase())
+    );
+    if (firstNew) candidates.push(firstNew);
   }
 
   let publishedCount = 0;
