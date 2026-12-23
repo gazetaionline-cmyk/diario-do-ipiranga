@@ -1,6 +1,13 @@
 import { Building2, Car, Home, Newspaper, PlusCircle, Tag } from 'lucide-react';
+import { useMemo, useState } from 'react';
 import type { Ad, AdSizeConfig } from '../types/newspaper';
 import { AdSlotCard } from './AdSlotCard';
+import {
+  INITIAL_FILTERS,
+  SearchFilterBar,
+  filterAdsBySection,
+  type AdFiltersState,
+} from './SearchFilterBar';
 
 export type PortalSection =
   | 'Capa'
@@ -242,6 +249,12 @@ export function SectionLanding({
   onBackToCover,
 }: SectionLandingProps) {
   const meta = SECTION_DESCRIPTIONS[section];
+  const [filters, setFilters] = useState<AdFiltersState>(INITIAL_FILTERS);
+
+  const filteredAds = useMemo(
+    () => filterAdsBySection(ads, section, filters),
+    [ads, section, filters]
+  );
 
   return (
     <section className="py-6">
@@ -272,8 +285,10 @@ export function SectionLanding({
         </button>
       </div>
 
+      <SearchFilterBar section={section} filters={filters} onChange={setFilters} />
+
       <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
-        {ads.map((ad) => (
+        {filteredAds.map((ad) => (
           <AdSlotCard
             key={ad.id}
             ad={ad}

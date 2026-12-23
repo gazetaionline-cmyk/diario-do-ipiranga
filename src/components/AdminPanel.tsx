@@ -486,6 +486,11 @@ export function AdminPanel({
                         Automática{art.sourceName ? ` • ${art.sourceName}` : ''}
                       </span>
                     )}
+                    {art.isReaderSubmission && (
+                      <span className="bg-purple-100 px-1.5 py-0.5 text-[10px] text-purple-900">
+                        Enviada por leitor
+                      </span>
+                    )}
                     {art.status === 'draft' && (
                       <span className="bg-stone-200 px-1.5 py-0.5 text-[10px] text-stone-700">
                         Rascunho (Oculta)

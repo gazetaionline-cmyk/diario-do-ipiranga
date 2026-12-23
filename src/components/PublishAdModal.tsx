@@ -25,6 +25,7 @@ import type {
 } from '../types/newspaper';
 import { getCroppedImageBlob } from '../utils/imageCrop';
 import { AdSlotCard } from './AdSlotCard';
+import { BUSINESS_SEGMENTS } from './SearchFilterBar';
 
 interface PublishAdModalProps {
   isOpen: boolean;
@@ -75,6 +76,17 @@ export function PublishAdModal({
   const [location, setLocation] = useState('Ipiranga, São Paulo - SP');
   const [priceInput, setPriceInput] = useState('');
   const [youtubeUrl, setYoutubeUrl] = useState('');
+
+  // Campos específicos por categoria
+  const [vehicleType, setVehicleType] = useState<'Carro' | 'Moto'>('Carro');
+  const [brandModel, setBrandModel] = useState('');
+  const [vehicleYear, setVehicleYear] = useState('');
+  const [vehicleKm, setVehicleKm] = useState('');
+  const [propertyDeal, setPropertyDeal] = useState<'Venda' | 'Locação'>('Venda');
+  const [bedrooms, setBedrooms] = useState('');
+  const [areaM2, setAreaM2] = useState('');
+  const [businessSegment, setBusinessSegment] = useState(BUSINESS_SEGMENTS[0]);
+  const [openingHours, setOpeningHours] = useState('');
 
   // Upload e recorte
   const [rawImageUrl, setRawImageUrl] = useState<string>('');
@@ -227,6 +239,27 @@ export function PublishAdModal({
         youtubeUrl: youtubeUrl.trim() || undefined,
         ownerUid: user.uid,
         ownerCpf: profile.cpf,
+        ...(category === 'Autos'
+          ? {
+              vehicleType,
+              brandModel: brandModel.trim() || undefined,
+              vehicleYear: Number(vehicleYear) || undefined,
+              vehicleKm: Number(vehicleKm) || undefined,
+            }
+          : {}),
+        ...(category === 'Imóveis'
+          ? {
+              propertyDeal,
+              bedrooms: Number(bedrooms) || undefined,
+              areaM2: Number(areaM2) || undefined,
+            }
+          : {}),
+        ...(category === 'Guia Comercial'
+          ? {
+              businessSegment,
+              openingHours: openingHours.trim() || undefined,
+            }
+          : {}),
       });
 
       onPublished(created);
@@ -579,6 +612,139 @@ export function PublishAdModal({
                   className="mt-1 w-full border border-stone-400 bg-white px-3 py-2 text-sm focus:border-stone-900 focus:outline-none"
                 />
               </div>
+
+              {category === 'Autos' && (
+                <div className="grid gap-3 border border-[#0f2342]/20 bg-[#fdfbf3] p-3 sm:grid-cols-2">
+                  <div>
+                    <label className="block text-[11px] font-bold uppercase text-[#0f2342]">
+                      Tipo
+                    </label>
+                    <select
+                      value={vehicleType}
+                      onChange={(e) =>
+                        setVehicleType(e.target.value as 'Carro' | 'Moto')
+                      }
+                      className="mt-1 w-full border border-stone-400 bg-white px-2.5 py-1.5 text-sm"
+                    >
+                      <option value="Carro">Carro</option>
+                      <option value="Moto">Moto</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold uppercase text-[#0f2342]">
+                      Marca / Modelo
+                    </label>
+                    <input
+                      type="text"
+                      value={brandModel}
+                      onChange={(e) => setBrandModel(e.target.value)}
+                      placeholder="Ex: Honda Civic"
+                      className="mt-1 w-full border border-stone-400 bg-white px-2.5 py-1.5 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold uppercase text-[#0f2342]">
+                      Ano
+                    </label>
+                    <input
+                      type="number"
+                      value={vehicleYear}
+                      onChange={(e) => setVehicleYear(e.target.value)}
+                      placeholder="2020"
+                      className="mt-1 w-full border border-stone-400 bg-white px-2.5 py-1.5 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold uppercase text-[#0f2342]">
+                      Quilometragem
+                    </label>
+                    <input
+                      type="number"
+                      value={vehicleKm}
+                      onChange={(e) => setVehicleKm(e.target.value)}
+                      placeholder="45000"
+                      className="mt-1 w-full border border-stone-400 bg-white px-2.5 py-1.5 text-sm"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {category === 'Imóveis' && (
+                <div className="grid gap-3 border border-[#0f2342]/20 bg-[#fdfbf3] p-3 sm:grid-cols-3">
+                  <div>
+                    <label className="block text-[11px] font-bold uppercase text-[#0f2342]">
+                      Finalidade
+                    </label>
+                    <select
+                      value={propertyDeal}
+                      onChange={(e) =>
+                        setPropertyDeal(e.target.value as 'Venda' | 'Locação')
+                      }
+                      className="mt-1 w-full border border-stone-400 bg-white px-2.5 py-1.5 text-sm"
+                    >
+                      <option value="Venda">Venda</option>
+                      <option value="Locação">Locação</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold uppercase text-[#0f2342]">
+                      Quartos
+                    </label>
+                    <input
+                      type="number"
+                      value={bedrooms}
+                      onChange={(e) => setBedrooms(e.target.value)}
+                      placeholder="2"
+                      className="mt-1 w-full border border-stone-400 bg-white px-2.5 py-1.5 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold uppercase text-[#0f2342]">
+                      Área (m²)
+                    </label>
+                    <input
+                      type="number"
+                      value={areaM2}
+                      onChange={(e) => setAreaM2(e.target.value)}
+                      placeholder="75"
+                      className="mt-1 w-full border border-stone-400 bg-white px-2.5 py-1.5 text-sm"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {category === 'Guia Comercial' && (
+                <div className="grid gap-3 border border-[#0f2342]/20 bg-[#fdfbf3] p-3 sm:grid-cols-2">
+                  <div>
+                    <label className="block text-[11px] font-bold uppercase text-[#0f2342]">
+                      Segmento
+                    </label>
+                    <select
+                      value={businessSegment}
+                      onChange={(e) => setBusinessSegment(e.target.value)}
+                      className="mt-1 w-full border border-stone-400 bg-white px-2.5 py-1.5 text-sm"
+                    >
+                      {BUSINESS_SEGMENTS.map((seg) => (
+                        <option key={seg} value={seg}>
+                          {seg}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold uppercase text-[#0f2342]">
+                      Horário de funcionamento
+                    </label>
+                    <input
+                      type="text"
+                      value={openingHours}
+                      onChange={(e) => setOpeningHours(e.target.value)}
+                      placeholder="Seg-Sáb 8h às 19h"
+                      className="mt-1 w-full border border-stone-400 bg-white px-2.5 py-1.5 text-sm"
+                    />
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Upload e Cropper */}

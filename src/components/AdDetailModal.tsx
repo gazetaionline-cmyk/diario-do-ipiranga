@@ -147,6 +147,63 @@ export function AdDetailModal({ ad, onClose, onMetricUpdated }: AdDetailModalPro
             {ad.body}
           </p>
 
+          {/* Ficha técnica específica (Autos, Imóveis, Guia Comercial) */}
+          {(ad.vehicleType ||
+            ad.brandModel ||
+            ad.vehicleYear ||
+            ad.propertyDeal ||
+            ad.bedrooms ||
+            ad.businessSegment ||
+            ad.openingHours) && (
+            <div className="mt-4 flex flex-wrap gap-2">
+              {ad.vehicleType && (
+                <span className="border border-[#0f2342]/20 bg-white px-2.5 py-1 text-xs font-semibold text-[#0f2342]">
+                  {ad.vehicleType}
+                </span>
+              )}
+              {ad.brandModel && (
+                <span className="border border-[#0f2342]/20 bg-white px-2.5 py-1 text-xs font-semibold text-[#0f2342]">
+                  {ad.brandModel}
+                </span>
+              )}
+              {ad.vehicleYear && (
+                <span className="border border-[#0f2342]/20 bg-white px-2.5 py-1 text-xs font-semibold text-[#0f2342]">
+                  Ano {ad.vehicleYear}
+                </span>
+              )}
+              {ad.vehicleKm && (
+                <span className="border border-[#0f2342]/20 bg-white px-2.5 py-1 text-xs font-semibold text-[#0f2342]">
+                  {ad.vehicleKm.toLocaleString('pt-BR')} km
+                </span>
+              )}
+              {ad.propertyDeal && (
+                <span className="border border-[#0f2342]/20 bg-white px-2.5 py-1 text-xs font-semibold text-[#0f2342]">
+                  {ad.propertyDeal}
+                </span>
+              )}
+              {ad.bedrooms && (
+                <span className="border border-[#0f2342]/20 bg-white px-2.5 py-1 text-xs font-semibold text-[#0f2342]">
+                  {ad.bedrooms} quartos
+                </span>
+              )}
+              {ad.areaM2 && (
+                <span className="border border-[#0f2342]/20 bg-white px-2.5 py-1 text-xs font-semibold text-[#0f2342]">
+                  {ad.areaM2} m²
+                </span>
+              )}
+              {ad.businessSegment && (
+                <span className="border border-[#0f2342]/20 bg-white px-2.5 py-1 text-xs font-semibold text-[#0f2342]">
+                  {ad.businessSegment}
+                </span>
+              )}
+              {ad.openingHours && (
+                <span className="border border-[#0f2342]/20 bg-white px-2.5 py-1 text-xs font-semibold text-[#0f2342]">
+                  {ad.openingHours}
+                </span>
+              )}
+            </div>
+          )}
+
           {/* Vídeo do YouTube */}
           {youtubeId && (
             <div className="mt-5">

@@ -14,6 +14,7 @@ import {
 } from './components/CoverSections';
 import { NewspaperHeader } from './components/NewspaperHeader';
 import { PublishAdModal } from './components/PublishAdModal';
+import { SubmitArticleModal } from './components/SubmitArticleModal';
 import { WeatherHoroscopeBar } from './components/WeatherHoroscopeBar';
 import { DEFAULT_SETTINGS } from './data/defaults';
 import { auth, isFirebaseConfigured } from './lib/firebase';
@@ -41,6 +42,7 @@ export function App() {
   const [user, setUser] = useState<User | null>(null);
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [submitArticleOpen, setSubmitArticleOpen] = useState(false);
 
   const [publishModalOpen, setPublishModalOpen] = useState(false);
   const [publishInitialSizeId, setPublishInitialSizeId] = useState<
@@ -230,9 +232,7 @@ export function App() {
           <div className="mx-auto max-w-6xl px-4 py-4">
             <SectionLanding
               section={activeSection}
-              ads={activeAds.filter(
-                (a) => (a.category || 'Classificados') === activeSection
-              )}
+              ads={activeAds}
               sizeMap={sizeMap}
               smallSize={smallSize}
               mediumSize={mediumSize}
@@ -312,9 +312,18 @@ export function App() {
             {/* DEMAIS MATÉRIAS EM COLUNAS DE JORNAL */}
             {secondaryArticles.length > 0 && (
               <section className="border-b-2 border-[#0f2342] py-8">
-                <h3 className="font-newspaper-title mb-4 border-b border-[#0f2342]/25 pb-1 text-xl font-bold uppercase tracking-wide text-[#0f2342]">
-                  Últimas Notícias
-                </h3>
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-[#0f2342]/25 pb-1">
+                  <h3 className="font-newspaper-title text-xl font-bold uppercase tracking-wide text-[#0f2342]">
+                    Últimas Notícias
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={() => setSubmitArticleOpen(true)}
+                    className="text-xs font-bold uppercase tracking-wider text-amber-800 hover:underline"
+                  >
+                    + Enviar matéria / opinião
+                  </button>
+                </div>
                 <div className="grid gap-6 md:grid-cols-3">
                   {secondaryArticles.map((art) => (
                     <article
@@ -396,6 +405,22 @@ export function App() {
         profile={userProfile}
         onClose={() => setAuthModalOpen(false)}
         onProfileSaved={(prof) => setUserProfile(prof)}
+      />
+
+      <SubmitArticleModal
+        isOpen={submitArticleOpen}
+        settings={settings}
+        user={user}
+        profile={userProfile}
+        onRequireAuth={() => setAuthModalOpen(true)}
+        onClose={() => setSubmitArticleOpen(false)}
+        onSubmitted={() => {
+          loadAll();
+          setToastMessage(
+            'Matéria enviada! Ela ficará em análise editorial no painel Admin.'
+          );
+          setTimeout(() => setToastMessage(''), 5000);
+        }}
       />
 
       {publishModalOpen && (
