@@ -4,20 +4,24 @@ import {
   LogOut,
   MessageCircle,
   PauseCircle,
+  Pencil,
   PlayCircle,
   PlusCircle,
   RefreshCw,
   Trash2,
   UserCheck,
 } from 'lucide-react';
+import { useState } from 'react';
 import { deleteAd, renewAd, updateAdStatus } from '../services/newspaperService';
-import type { Ad, UserProfile } from '../types/newspaper';
+import type { Ad, NewspaperSettings, UserProfile } from '../types/newspaper';
 import { formatCpf } from '../utils/cpfAndSlug';
+import { EditAdModal } from './EditAdModal';
 
 interface AdvertiserDashboardProps {
   user: User;
   profile: UserProfile | null;
   ads: Ad[];
+  settings: NewspaperSettings;
   onOpenAuthCpf: () => void;
   onOpenPublish: () => void;
   onSelectAd: (ad: Ad) => void;
@@ -29,12 +33,14 @@ export function AdvertiserDashboard({
   user,
   profile,
   ads,
+  settings,
   onOpenAuthCpf,
   onOpenPublish,
   onSelectAd,
   onSignOut,
   onRefresh,
 }: AdvertiserDashboardProps) {
+  const [editingAd, setEditingAd] = useState<Ad | null>(null);
   const myAds = ads.filter(
     (ad) =>
       ad.ownerUid === user.uid ||
@@ -219,6 +225,13 @@ export function AdvertiserDashboard({
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setEditingAd(ad)}
+                  className="inline-flex min-h-[38px] items-center gap-1 border border-[#0f2342]/30 bg-white px-3 py-1.5 text-xs font-semibold text-[#0f2342] hover:border-[#0f2342]"
+                >
+                  <Pencil className="h-3.5 w-3.5" /> Editar
+                </button>
                 {ad.status !== 'expired' && ad.status !== 'pending_review' && (
                   <button
                     type="button"
@@ -255,6 +268,15 @@ export function AdvertiserDashboard({
           ))
         )}
       </div>
+
+      {editingAd && (
+        <EditAdModal
+          ad={editingAd}
+          settings={settings}
+          onClose={() => setEditingAd(null)}
+          onSaved={onRefresh}
+        />
+      )}
     </section>
   );
 }

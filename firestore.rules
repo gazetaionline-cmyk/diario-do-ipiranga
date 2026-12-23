@@ -34,15 +34,23 @@ service cloud.firestore {
         request.resource.data.coverViews is int;
     }
 
-    // Anúncios (leitura pública; criação permitida no fluxo self-service; métricas públicas; moderação admin)
+    // Anúncios (leitura pública; criação self-service; métricas públicas; dono edita apenas conteúdo; moderação admin)
     match /ads/{adId} {
       allow read: if true;
       allow create: if request.resource.data.keys().hasAll([
         'title', 'body', 'imageUrl', 'sizeId', 'durationId', 'status', 'createdAt', 'expiresAt'
       ]);
-      allow update: if request.auth != null ||
-        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['views', 'whatsappClicks']);
-      allow delete: if request.auth != null;
+      allow update: if isAdmin() ||
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['views', 'whatsappClicks']) ||
+        (
+          request.auth != null &&
+          request.auth.uid == resource.data.ownerUid &&
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+            'category', 'sizeId', 'durationId', 'days', 'pricePaid', 'expiresAt', 'ownerUid', 'ownerCpf'
+          ])
+        );
+      allow delete: if isAdmin() ||
+        (request.auth != null && request.auth.uid == resource.data.ownerUid);
     }
   }
 }

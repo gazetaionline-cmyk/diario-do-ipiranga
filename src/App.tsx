@@ -325,6 +325,7 @@ export function App() {
             user={user}
             profile={userProfile}
             ads={ads}
+            settings={settings}
             onOpenAuthCpf={() => setAuthModalOpen(true)}
             onOpenPublish={() => openPublishModal()}
             onSelectAd={handleOpenAd}

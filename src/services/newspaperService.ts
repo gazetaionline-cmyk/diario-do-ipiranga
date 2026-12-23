@@ -283,6 +283,49 @@ export async function updateAdStatus(id: string, status: AdStatus): Promise<void
   await updateDoc(doc(db, 'ads', id), { status });
 }
 
+export async function updateAdContent(
+  id: string,
+  updates: Partial<
+    Pick<
+      Ad,
+      | 'title'
+      | 'body'
+      | 'contact'
+      | 'advertiserName'
+      | 'price'
+      | 'location'
+      | 'whatsapp'
+      | 'youtubeUrl'
+      | 'websiteUrl'
+      | 'instagram'
+      | 'status'
+      | 'moderationNote'
+      | 'vehicleType'
+      | 'brandModel'
+      | 'vehicleYear'
+      | 'vehicleKm'
+      | 'propertyDeal'
+      | 'bedrooms'
+      | 'areaM2'
+      | 'businessSegment'
+      | 'openingHours'
+    >
+  >
+): Promise<void> {
+  const cleanUpdates = stripUndefined(updates as Record<string, unknown>);
+
+  if (!isFirebaseConfigured || !db) {
+    const list = readLocal<Ad[]>(LS_KEYS.ads, DEFAULT_ADS);
+    writeLocal(
+      LS_KEYS.ads,
+      list.map((ad) => (ad.id === id ? { ...ad, ...cleanUpdates } : ad))
+    );
+    return;
+  }
+
+  await updateDoc(doc(db, 'ads', id), cleanUpdates);
+}
+
 export async function renewAd(id: string, days: number): Promise<void> {
   const newExpiresAt = new Date(
     Date.now() + days * 24 * 60 * 60 * 1000
