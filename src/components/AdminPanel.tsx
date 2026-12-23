@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import { auth, isFirebaseConfigured } from '../lib/firebase';
+import { signInWithGoogle } from '../services/authService';
 import {
   fetchTrendingRegionalNews,
   rewriteNewsWithGemini,
@@ -47,6 +48,7 @@ interface AdminPanelProps {
 type AdminTab = 'articles' | 'feed' | 'ads' | 'settings';
 
 const LS_GEMINI_KEY = 'jornal_admin_gemini_key';
+const ADMIN_EMAIL = 'gazetai.online@gmail.com';
 
 export function AdminPanel({
   user,
@@ -99,6 +101,27 @@ export function AdminPanel({
     setTimeout(() => setFeedback(''), 3500);
   };
 
+  if (isFirebaseConfigured && auth && user && user.email?.toLowerCase() !== ADMIN_EMAIL) {
+    return (
+      <div className="mx-auto my-10 max-w-md border-2 border-[#0f2342] bg-[#fdfbf3] p-6 shadow-md">
+        <h2 className="font-newspaper-title text-2xl font-bold text-[#0f2342]">
+          Acesso Restrito
+        </h2>
+        <p className="mt-2 text-sm text-[#1e3a5f]">
+          Você está conectado como <strong>{user.email}</strong>. O painel
+          administrativo é exclusivo para <strong>{ADMIN_EMAIL}</strong>.
+        </p>
+        <button
+          type="button"
+          onClick={() => signOut(auth!)}
+          className="mt-4 w-full bg-[#0f2342] py-2.5 text-xs font-bold uppercase tracking-wider text-white hover:bg-amber-700"
+        >
+          Sair e entrar com outra conta
+        </button>
+      </div>
+    );
+  }
+
   if (isFirebaseConfigured && !user && auth) {
     const handleLogin = async (e: React.FormEvent) => {
       e.preventDefault();
@@ -110,20 +133,44 @@ export function AdminPanel({
       }
     };
 
+    const handleGoogleAdminLogin = async () => {
+      setAuthError('');
+      try {
+        await signInWithGoogle();
+      } catch {
+        setAuthError('Não foi possível entrar com a conta Google.');
+      }
+    };
+
     return (
-      <div className="mx-auto my-10 max-w-md border-2 border-stone-900 bg-[#fbf8f1] p-6 shadow-md">
-        <h2 className="font-newspaper-title text-2xl font-bold text-stone-900">
+      <div className="mx-auto my-10 max-w-md border-2 border-[#0f2342] bg-[#fdfbf3] p-6 shadow-md">
+        <h2 className="font-newspaper-title text-2xl font-bold text-[#0f2342]">
           Acesso Administrativo
         </h2>
-        <p className="mt-1 text-xs text-stone-600">
-          Entre com sua conta configurada no Firebase Authentication.
+        <p className="mt-1 text-xs text-[#486581]">
+          Exclusivo para <strong>{ADMIN_EMAIL}</strong>.
         </p>
         {authError && (
           <div className="mt-3 border border-red-300 bg-red-50 p-2 text-xs text-red-800">
             {authError}
           </div>
         )}
-        <form onSubmit={handleLogin} className="mt-4 space-y-3">
+
+        <button
+          type="button"
+          onClick={handleGoogleAdminLogin}
+          className="mt-4 flex min-h-[44px] w-full items-center justify-center gap-2 border border-[#0f2342] bg-white px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-[#0f2342] transition hover:bg-[#0f2342] hover:text-white"
+        >
+          Entrar com Google ({ADMIN_EMAIL})
+        </button>
+
+        <div className="my-4 flex items-center gap-2 text-[11px] uppercase text-[#486581]">
+          <div className="h-px flex-1 bg-[#0f2342]/20" />
+          <span>ou com e-mail e senha</span>
+          <div className="h-px flex-1 bg-[#0f2342]/20" />
+        </div>
+
+        <form onSubmit={handleLogin} className="space-y-3">
           <div>
             <label className="block text-xs font-bold uppercase text-stone-700">
               E-mail
@@ -133,6 +180,7 @@ export function AdminPanel({
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
+              placeholder={ADMIN_EMAIL}
               className="mt-1 w-full border border-stone-400 bg-white px-3 py-2 text-sm"
             />
           </div>
@@ -150,7 +198,7 @@ export function AdminPanel({
           </div>
           <button
             type="submit"
-            className="w-full bg-stone-900 py-2.5 text-xs font-bold uppercase tracking-wider text-white hover:bg-amber-700"
+            className="w-full bg-[#0f2342] py-2.5 text-xs font-bold uppercase tracking-wider text-white hover:bg-amber-700"
           >
             Entrar no Painel
           </button>
