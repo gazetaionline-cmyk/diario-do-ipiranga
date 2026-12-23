@@ -66,8 +66,12 @@ export async function saveUserProfileCpf(
     return profile;
   }
 
-  await setDoc(doc(db, 'users', user.uid), profile, { merge: true });
-  return profile;
+  const cleanProfile = Object.fromEntries(
+    Object.entries(profile).filter(([, v]) => v !== undefined)
+  ) as UserProfile;
+
+  await setDoc(doc(db, 'users', user.uid), cleanProfile, { merge: true });
+  return cleanProfile;
 }
 
 export async function getAllUsers(): Promise<UserProfile[]> {

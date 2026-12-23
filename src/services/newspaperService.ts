@@ -24,6 +24,12 @@ const LS_KEYS = {
   ads: 'jornal_ads_v1',
 };
 
+function stripUndefined<T extends Record<string, unknown>>(obj: T): T {
+  return Object.fromEntries(
+    Object.entries(obj).filter(([, value]) => value !== undefined)
+  ) as T;
+}
+
 function readLocal<T>(key: string, fallback: T): T {
   try {
     const raw = localStorage.getItem(key);
@@ -91,11 +97,12 @@ export async function saveArticle(
 
   if (article.id) {
     const { id, ...rest } = article;
-    await setDoc(doc(db, 'articles', id), rest);
+    await setDoc(doc(db, 'articles', id), stripUndefined(rest));
     return { id, ...rest };
   }
-  const refDoc = await addDoc(collection(db, 'articles'), article);
-  return { id: refDoc.id, ...article };
+  const cleanArticle = stripUndefined(article);
+  const refDoc = await addDoc(collection(db, 'articles'), cleanArticle);
+  return { id: refDoc.id, ...cleanArticle };
 }
 
 async function deleteStorageImageByUrl(imageUrl?: string): Promise<void> {
@@ -188,8 +195,9 @@ export async function createAd(adInput: Omit<Ad, 'id'>): Promise<Ad> {
     return created;
   }
 
-  const docRef = await addDoc(collection(db, 'ads'), payload);
-  return { id: docRef.id, ...payload };
+  const cleanPayload = stripUndefined(payload);
+  const docRef = await addDoc(collection(db, 'ads'), cleanPayload);
+  return { id: docRef.id, ...cleanPayload };
 }
 
 export function countActiveFreeAdsByCpf(ads: Ad[], rawCpf: string): number {
