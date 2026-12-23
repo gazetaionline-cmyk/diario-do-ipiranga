@@ -47,12 +47,16 @@ export function AdSlotCard({
     );
   }
 
+  const isLarge = sizeConfig.colSpan === 2 || sizeConfig.id === 'large';
+
   return (
     <article
       onClick={() => onSelectAd?.(ad)}
-      className={`group flex flex-col justify-between border border-[#0f2342] bg-white/90 p-3.5 shadow-sm ${
-        onSelectAd ? 'cursor-pointer transition hover:border-amber-700' : ''
-      } ${sizeConfig.colSpan === 2 ? 'md:col-span-2' : ''}`}
+      className={`group flex flex-col justify-between bg-white/90 p-3.5 shadow-sm ${
+        isLarge
+          ? 'border-2 border-amber-700 md:col-span-2'
+          : 'border border-[#0f2342]'
+      } ${onSelectAd ? 'cursor-pointer transition hover:border-amber-700' : ''}`}
     >
       <div>
         <div className="mb-2 flex items-center justify-between border-b border-[#0f2342]/15 pb-1 text-[10px] font-bold uppercase tracking-widest text-[#486581]">

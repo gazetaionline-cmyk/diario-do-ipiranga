@@ -231,10 +231,16 @@ export function App() {
     [secondaryArticles]
   );
 
-  const activeAds = useMemo(
-    () => ads.filter((ad) => ad.status === 'active'),
-    [ads]
-  );
+  const activeAds = useMemo(() => {
+    const sizeRank: Record<string, number> = { large: 3, medium: 2, small: 1 };
+    return ads
+      .filter((ad) => ad.status === 'active')
+      .sort((a, b) => {
+        const rankDiff = (sizeRank[b.sizeId] || 1) - (sizeRank[a.sizeId] || 1);
+        if (rankDiff !== 0) return rankDiff;
+        return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+      });
+  }, [ads]);
 
   const totalAdViews = useMemo(
     () =>
