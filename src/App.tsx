@@ -12,6 +12,7 @@ import {
   SectionLanding,
   type PortalSection,
 } from './components/CoverSections';
+import { CoverStatsBar } from './components/CoverStatsBar';
 import { NewspaperHeader } from './components/NewspaperHeader';
 import { PublishAdModal } from './components/PublishAdModal';
 import { SubmitArticleModal } from './components/SubmitArticleModal';
@@ -19,7 +20,12 @@ import { WeatherHoroscopeBar } from './components/WeatherHoroscopeBar';
 import { DEFAULT_SETTINGS } from './data/defaults';
 import { auth, isFirebaseConfigured } from './lib/firebase';
 import { getUserProfile, signOutUser } from './services/authService';
-import { getAds, getArticles, getSettings } from './services/newspaperService';
+import {
+  getAds,
+  getArticles,
+  getSettings,
+  recordAndGetCoverViews,
+} from './services/newspaperService';
 import type {
   Ad,
   Article,
@@ -51,6 +57,7 @@ export function App() {
     string | undefined
   >(undefined);
   const [toastMessage, setToastMessage] = useState('');
+  const [coverViews, setCoverViews] = useState(0);
 
   const loadAll = useCallback(async () => {
     const [loadedSettings, loadedArticles, loadedAds] = await Promise.all([
@@ -65,6 +72,7 @@ export function App() {
 
   useEffect(() => {
     loadAll().finally(() => setLoading(false));
+    recordAndGetCoverViews().then(setCoverViews);
   }, [loadAll]);
 
   useEffect(() => {
@@ -212,6 +220,19 @@ export function App() {
     [ads]
   );
 
+  const totalAdViews = useMemo(
+    () => ads.reduce((sum, a) => sum + (a.views || 0), 0),
+    [ads]
+  );
+  const totalWhatsappClicks = useMemo(
+    () => ads.reduce((sum, a) => sum + (a.whatsappClicks || 0), 0),
+    [ads]
+  );
+  const publishedArticlesCount = useMemo(
+    () => articles.filter((a) => a.status === 'published').length,
+    [articles]
+  );
+
   const sizeMap = useMemo(() => {
     const map = new Map(settings.adSizes.map((s) => [s.id, s]));
     return map;
@@ -310,7 +331,18 @@ export function App() {
           </div>
         ) : (
           <div className="mx-auto max-w-6xl px-4 py-5">
-            {activeSection === 'Capa' && <WeatherHoroscopeBar />}
+            {activeSection === 'Capa' && (
+              <>
+                <WeatherHoroscopeBar />
+                <CoverStatsBar
+                  coverViews={coverViews}
+                  adViews={totalAdViews}
+                  whatsappClicks={totalWhatsappClicks}
+                  activeAdsCount={activeAds.length}
+                  publishedArticlesCount={publishedArticlesCount}
+                />
+              </>
+            )}
 
             {/* PRIMEIRA DOBRA: Manchete Principal + Espaço Lateral */}
             <section className="grid gap-6 border-b-2 border-[#0f2342] pb-8 lg:grid-cols-3">

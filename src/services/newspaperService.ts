@@ -227,6 +227,25 @@ export async function incrementAdMetric(
   }
 }
 
+const LS_COVER_VIEWS_KEY = 'jornal_cover_views_v1';
+
+export async function recordAndGetCoverViews(): Promise<number> {
+  if (!isFirebaseConfigured || !db) {
+    const current = Number(localStorage.getItem(LS_COVER_VIEWS_KEY) || '0') + 1;
+    localStorage.setItem(LS_COVER_VIEWS_KEY, String(current));
+    return current;
+  }
+
+  const statsRef = doc(db, 'stats', 'portal');
+  try {
+    await setDoc(statsRef, { coverViews: increment(1) }, { merge: true });
+    const snap = await getDoc(statsRef);
+    return Number(snap.data()?.coverViews || 1);
+  } catch {
+    return 1;
+  }
+}
+
 export async function updateAdStatus(id: string, status: AdStatus): Promise<void> {
   if (!isFirebaseConfigured || !db) {
     const list = readLocal<Ad[]>(LS_KEYS.ads, DEFAULT_ADS);
