@@ -47,7 +47,9 @@ export function App() {
   const [selectedCategory, setSelectedCategory] = useState('Todas');
   const [activeArticle, setActiveArticle] = useState<Article | null>(null);
   const [activeAd, setActiveAd] = useState<Ad | null>(null);
-  const [isAdminView, setIsAdminView] = useState(false);
+  const [isAdminView, setIsAdminView] = useState(() =>
+    typeof window !== 'undefined' ? window.location.pathname === '/admin' : false
+  );
   const [isAdvertiserView, setIsAdvertiserView] = useState(false);
   const [user, setUser] = useState<User | null>(null);
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
@@ -278,6 +280,9 @@ export function App() {
 
   const featuredAd = activeAds[0];
 
+  const isAdminUser =
+    user?.email?.toLowerCase() === 'gazetai.online@gmail.com';
+
   return (
     <div className="flex min-h-screen flex-col bg-[#fdfbf3] text-[#0f2342]">
       <NewspaperHeader
@@ -293,9 +298,16 @@ export function App() {
         onOpenPublishAd={() => openPublishModal()}
         onOpenAdmin={() => {
           setIsAdvertiserView(false);
-          setIsAdminView((v) => !v);
+          setIsAdminView((v) => {
+            const next = !v;
+            if (typeof window !== 'undefined') {
+              window.history.pushState({}, '', next ? '/admin' : '/');
+            }
+            return next;
+          });
         }}
         isAdminView={isAdminView}
+        showAdminButton={isAdminUser || isAdminView}
         user={user}
         isAdvertiserView={isAdvertiserView}
         onOpenAdvertiser={() => {
@@ -364,7 +376,7 @@ export function App() {
             />
           </div>
         ) : (
-          <div className="mx-auto max-w-6xl px-4 py-5">
+          <div className="mx-auto max-w-6xl px-3 py-2.5 sm:px-4 sm:py-5">
             {activeSection === 'Capa' && (
               <>
                 <WeatherHoroscopeBar />
@@ -379,22 +391,22 @@ export function App() {
             )}
 
             {/* PRIMEIRA DOBRA: Manchete Principal + Espaço Lateral */}
-            <section className="grid gap-6 border-b-2 border-[#0f2342] pb-8 lg:grid-cols-3">
+            <section className="grid gap-4 border-b-2 border-[#0f2342] pb-5 sm:gap-6 sm:pb-8 lg:grid-cols-3">
               {featuredArticle ? (
                 <article
                   onClick={() => handleOpenArticle(featuredArticle)}
                   className="group cursor-pointer lg:col-span-2 lg:border-r lg:border-[#0f2342]/20 lg:pr-6"
                 >
-                  <span className="text-xs font-bold uppercase tracking-widest text-amber-800">
+                  <span className="text-[11px] font-bold uppercase tracking-widest text-amber-800 sm:text-xs">
                     {featuredArticle.category} • Destaque de Capa
                   </span>
-                  <h2 className="font-newspaper-title mt-1 text-3xl font-extrabold leading-tight text-[#0f2342] group-hover:underline sm:text-4xl">
+                  <h2 className="font-newspaper-title mt-1 text-2xl font-extrabold leading-tight text-[#0f2342] group-hover:underline sm:text-4xl">
                     {featuredArticle.title}
                   </h2>
-                  <p className="font-newspaper-body mt-2 text-base text-[#1e3a5f]">
+                  <p className="font-newspaper-body mt-1.5 text-sm text-[#1e3a5f] sm:mt-2 sm:text-base">
                     {featuredArticle.subtitle}
                   </p>
-                  <div className="mt-2 flex items-center justify-between gap-2 text-xs text-[#486581]">
+                  <div className="mt-1.5 flex items-center justify-between gap-2 text-xs text-[#486581] sm:mt-2">
                     <span>
                       Por <strong>{featuredArticle.author}</strong>
                     </span>
@@ -404,18 +416,18 @@ export function App() {
                     </span>
                   </div>
                   {featuredArticle.imageUrl && (
-                    <div className="mt-4 overflow-hidden border border-[#0f2342]/20">
+                    <div className="mt-2.5 overflow-hidden border border-[#0f2342]/20 sm:mt-4">
                       <img
                         src={featuredArticle.imageUrl}
                         alt={featuredArticle.title}
-                        className="h-72 w-full object-cover transition duration-300 group-hover:scale-[1.01]"
+                        className="h-44 w-full object-cover transition duration-300 group-hover:scale-[1.01] sm:h-72"
                       />
                     </div>
                   )}
-                  <p className="font-newspaper-body mt-3 line-clamp-3 text-sm leading-relaxed text-[#1e3a5f]">
+                  <p className="font-newspaper-body mt-2.5 line-clamp-2 text-sm leading-relaxed text-[#1e3a5f] sm:mt-3 sm:line-clamp-3">
                     {featuredArticle.content}
                   </p>
-                  <span className="mt-2 inline-block text-xs font-bold uppercase tracking-wider text-amber-800">
+                  <span className="mt-1.5 inline-block text-xs font-bold uppercase tracking-wider text-amber-800 sm:mt-2">
                     Ler matéria completa →
                   </span>
                 </article>
@@ -450,9 +462,9 @@ export function App() {
 
             {/* DEMAIS MATÉRIAS EM COLUNAS DE JORNAL (máx. 6 recentes na capa) */}
             {coverSecondaryArticles.length > 0 && (
-              <section className="border-b-2 border-[#0f2342] py-8">
-                <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-[#0f2342]/25 pb-1">
-                  <h3 className="font-newspaper-title text-xl font-bold uppercase tracking-wide text-[#0f2342]">
+              <section className="border-b-2 border-[#0f2342] py-5 sm:py-8">
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-[#0f2342]/25 pb-1 sm:mb-4">
+                  <h3 className="font-newspaper-title text-lg font-bold uppercase tracking-wide text-[#0f2342] sm:text-xl">
                     Últimas Notícias
                   </h3>
                   <div className="flex flex-wrap items-center gap-3">
@@ -474,26 +486,26 @@ export function App() {
                     </button>
                   </div>
                 </div>
-                <div className="grid gap-6 md:grid-cols-3">
+                <div className="grid gap-4 md:grid-cols-3 md:gap-6">
                   {coverSecondaryArticles.map((art) => (
                     <article
                       key={art.id}
                       onClick={() => handleOpenArticle(art)}
-                      className="group flex cursor-pointer flex-col justify-between border-b border-[#0f2342]/20 pb-4 md:border-r md:border-b-0 md:pr-5 md:last:border-r-0"
+                      className="group flex cursor-pointer flex-col justify-between border-b border-[#0f2342]/20 pb-3 sm:pb-4 md:border-r md:border-b-0 md:pr-5 md:last:border-r-0"
                     >
                       <div>
                         <span className="text-[11px] font-bold uppercase tracking-widest text-amber-800">
                           {art.category}
                         </span>
-                        <h4 className="font-newspaper-title mt-1 text-xl font-bold leading-snug text-[#0f2342] group-hover:underline">
+                        <h4 className="font-newspaper-title mt-1 text-lg font-bold leading-snug text-[#0f2342] group-hover:underline sm:text-xl">
                           {art.title}
                         </h4>
                         {art.imageUrl && (
-                          <div className="mt-3 overflow-hidden border border-[#0f2342]/20">
+                          <div className="mt-2 overflow-hidden border border-[#0f2342]/20 sm:mt-3">
                             <img
                               src={art.imageUrl}
                               alt={art.title}
-                              className="h-40 w-full object-cover"
+                              className="h-32 w-full object-cover sm:h-40"
                             />
                           </div>
                         )}

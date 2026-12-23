@@ -1,8 +1,18 @@
 import type { User } from 'firebase/auth';
-import { MapPin, Megaphone, ShieldCheck, UserCheck, UserCircle2 } from 'lucide-react';
+import {
+  Megaphone,
+  ShieldCheck,
+  Sparkles,
+  UserCheck,
+  UserCircle2,
+  X,
+} from 'lucide-react';
+import { useState } from 'react';
+import { SIGNS, useWeatherAndHoroscope } from '../hooks/useWeatherAndHoroscope';
 import type { NewspaperSettings } from '../types/newspaper';
 import type { PortalSection } from './CoverSections';
 import { IpirangaEmblem } from './IpirangaEmblem';
+import { WeatherIcon } from './WeatherHoroscopeBar';
 
 const PORTAL_SECTIONS: PortalSection[] = [
   'Capa',
@@ -22,6 +32,7 @@ interface NewspaperHeaderProps {
   onOpenPublishAd: () => void;
   onOpenAdmin: () => void;
   isAdminView: boolean;
+  showAdminButton?: boolean;
   user: User | null;
   isAdvertiserView: boolean;
   onOpenAdvertiser: () => void;
@@ -38,12 +49,23 @@ export function NewspaperHeader({
   onOpenPublishAd,
   onOpenAdmin,
   isAdminView,
+  showAdminButton = false,
   user,
   isAdvertiserView,
   onOpenAdvertiser,
-  activeRegion,
-  onSelectRegion,
+  activeRegion: _activeRegion,
+  onSelectRegion: _onSelectRegion,
 }: NewspaperHeaderProps) {
+  const [horoscopeOpen, setHoroscopeOpen] = useState(false);
+  const {
+    weather,
+    weatherInfo,
+    selectedSign,
+    setSelectedSign,
+    currentSign,
+    horoscopeText,
+  } = useWeatherAndHoroscope();
+
   const formattedDate = new Intl.DateTimeFormat('pt-BR', {
     weekday: 'long',
     day: '2-digit',
@@ -53,97 +75,211 @@ export function NewspaperHeader({
 
   return (
     <header className="border-b-4 border-double border-[#0f2342] bg-[#fdfbf3] text-[#0f2342]">
-      <div className="mx-auto max-w-6xl px-4 pt-3 pb-4">
-        {/* Barra superior de edição */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#0f2342]/25 pb-2 text-xs uppercase tracking-widest text-[#1e3a5f]">
-          <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-            <span>{settings.editionLabel}</span>
-            <span className="hidden sm:inline">•</span>
-            <label className="inline-flex items-center gap-1 font-semibold text-[#0f2342]">
-              <MapPin className="h-3 w-3 text-amber-800" />
-              <select
-                aria-label="Selecionar bairro ou região"
-                value={activeRegion}
-                onChange={(e) => onSelectRegion(e.target.value)}
-                className="bg-transparent text-[11px] font-bold uppercase tracking-wider text-[#0f2342] focus:outline-none"
+      <div className="mx-auto max-w-6xl px-3 pt-2 pb-2 sm:px-4 sm:pt-3 sm:pb-4">
+        {/* MOBILE (< sm): Cabeçalho ultra-compacto */}
+        <div className="sm:hidden">
+          {/* Linha 1: Logo pequeno + Nome pequeno + Ações compactas */}
+          <div className="flex items-center justify-between gap-1.5 pb-1.5">
+            <div className="flex min-w-0 items-center gap-1.5">
+              <IpirangaEmblem className="h-6 w-6 shrink-0 text-[#0f2342]" />
+              <h1 className="font-newspaper-title truncate text-lg font-extrabold tracking-tight text-[#0f2342]">
+                {settings.title}
+              </h1>
+            </div>
+
+            <div className="flex shrink-0 items-center gap-1">
+              <button
+                type="button"
+                onClick={onOpenAdvertiser}
+                aria-label={
+                  user
+                    ? isAdvertiserView
+                      ? 'Voltar'
+                      : 'Meus Anúncios'
+                    : 'Entrar'
+                }
+                title={
+                  user
+                    ? isAdvertiserView
+                      ? 'Voltar'
+                      : 'Meus Anúncios'
+                    : 'Entrar'
+                }
+                className={`inline-flex items-center justify-center rounded border p-1.5 transition ${
+                  isAdvertiserView
+                    ? 'border-[#0f2342] bg-[#0f2342] text-[#fdfbf3]'
+                    : 'border-[#0f2342]/30 bg-white/80 text-[#0f2342]'
+                }`}
               >
-                {(settings.regions && settings.regions.length > 0
-                  ? settings.regions
-                  : ['Ipiranga']
-                ).map((reg) => (
-                  <option key={reg} value={reg}>
-                    {reg}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <span className="hidden capitalize sm:inline">{formattedDate}</span>
-            <button
-              type="button"
-              onClick={onOpenAdvertiser}
-              className={`inline-flex items-center gap-1 rounded border px-2.5 py-1 text-[11px] font-semibold transition ${
-                isAdvertiserView
-                  ? 'border-[#0f2342] bg-[#0f2342] text-[#fdfbf3]'
-                  : 'border-[#0f2342]/30 bg-white/80 text-[#0f2342] hover:border-[#0f2342]'
-              }`}
-            >
-              {user ? (
-                <>
+                {user ? (
                   <UserCheck className="h-3.5 w-3.5 text-emerald-700" />
-                  {isAdvertiserView ? 'Voltar' : 'Meus Anúncios'}
-                </>
-              ) : (
-                <>
+                ) : (
                   <UserCircle2 className="h-3.5 w-3.5" />
-                  Entrar
-                </>
+                )}
+              </button>
+              {showAdminButton && (
+                <button
+                  type="button"
+                  onClick={onOpenAdmin}
+                  aria-label={isAdminView ? 'Voltar ao Jornal' : 'Admin'}
+                  title={isAdminView ? 'Voltar ao Jornal' : 'Admin'}
+                  className={`inline-flex items-center justify-center rounded border p-1.5 transition ${
+                    isAdminView
+                      ? 'border-[#0f2342] bg-[#0f2342] text-[#fdfbf3]'
+                      : 'border-[#0f2342]/30 bg-white/80 text-[#0f2342]'
+                  }`}
+                >
+                  <ShieldCheck className="h-3.5 w-3.5" />
+                </button>
               )}
-            </button>
+            </div>
+          </div>
+
+          {/* Linha 2: Bem pequeno — Edição, Temperatura SP e ícone pequeno de Horóscopo */}
+          <div className="flex items-center justify-between gap-2 border-t border-[#0f2342]/15 py-1 text-[10px] text-[#1e3a5f]">
+            <div className="flex min-w-0 items-center gap-1.5">
+              <span className="truncate font-semibold uppercase tracking-wider">
+                {settings.editionLabel}
+              </span>
+              <span className="text-[#0f2342]/30">•</span>
+              <span
+                className="inline-flex shrink-0 items-center gap-1 font-bold text-[#0f2342]"
+                title="Temperatura em São Paulo"
+              >
+                <WeatherIcon kind={weatherInfo.kind} className="h-3 w-3" />
+                <span>SP {weather.temp}°C</span>
+              </span>
+            </div>
+
             <button
               type="button"
-              onClick={onOpenAdmin}
-              className={`inline-flex items-center gap-1 rounded border px-2.5 py-1 text-[11px] font-semibold transition ${
-                isAdminView
+              onClick={() => setHoroscopeOpen((v) => !v)}
+              aria-label="Horóscopo do dia"
+              aria-expanded={horoscopeOpen}
+              title="Horóscopo do dia"
+              className={`inline-flex shrink-0 items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-bold transition ${
+                horoscopeOpen
                   ? 'border-[#0f2342] bg-[#0f2342] text-[#fdfbf3]'
-                  : 'border-[#0f2342]/30 bg-white/80 text-[#0f2342] hover:border-[#0f2342]'
+                  : 'border-amber-700/30 bg-amber-50/90 text-amber-900'
               }`}
             >
-              <ShieldCheck className="h-3.5 w-3.5" />
-              {isAdminView ? 'Voltar ao Jornal' : 'Admin'}
+              <Sparkles className="h-3 w-3" />
+              <span>{currentSign.symbol}</span>
             </button>
           </div>
+
+          {/* Painel expansível do horóscopo ao tocar no ícone */}
+          {horoscopeOpen && (
+            <div className="mb-1.5 border border-[#0f2342]/20 bg-white/95 p-2.5 text-xs shadow-sm">
+              <div className="flex items-center justify-between gap-2">
+                <div className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-amber-800">
+                  <Sparkles className="h-3 w-3" />
+                  Horóscopo • {currentSign.symbol} {currentSign.name}
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <select
+                    aria-label="Escolher signo"
+                    value={selectedSign}
+                    onChange={(e) => setSelectedSign(e.target.value)}
+                    className="rounded border border-[#0f2342]/25 bg-[#fdfbf3] px-1.5 py-0.5 text-[11px] font-semibold text-[#0f2342] focus:outline-none"
+                  >
+                    {SIGNS.map((sign) => (
+                      <option key={sign.id} value={sign.id}>
+                        {sign.symbol} {sign.name}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() => setHoroscopeOpen(false)}
+                    aria-label="Fechar horóscopo"
+                    className="rounded p-0.5 text-[#486581] hover:bg-[#0f2342]/10"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+              <p className="font-newspaper-body mt-1.5 text-xs leading-snug text-[#1e3a5f]">
+                {horoscopeText}
+              </p>
+            </div>
+          )}
         </div>
 
-        {/* Cabeçalho principal (Masthead tipográfico + emblema minimalista) */}
-        <div className="py-5 text-center">
-          <div className="inline-flex flex-col items-center gap-2 sm:flex-row sm:gap-3.5">
-            <IpirangaEmblem className="h-11 w-11 shrink-0 text-[#0f2342] sm:h-13 sm:w-13" />
-            <h1 className="font-newspaper-title text-4xl font-extrabold tracking-tight text-[#0f2342] sm:text-6xl">
-              {settings.title}
-            </h1>
+        {/* DESKTOP / TABLET (>= sm): Barra superior de edição + Masthead clássico */}
+        <div className="hidden sm:block">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#0f2342]/25 pb-2 text-xs uppercase tracking-widest text-[#1e3a5f]">
+            <div className="flex flex-wrap items-center gap-3">
+              <span>{settings.editionLabel}</span>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <span className="capitalize">{formattedDate}</span>
+              <button
+                type="button"
+                onClick={onOpenAdvertiser}
+                className={`inline-flex items-center gap-1 rounded border px-2.5 py-1 text-[11px] font-semibold transition ${
+                  isAdvertiserView
+                    ? 'border-[#0f2342] bg-[#0f2342] text-[#fdfbf3]'
+                    : 'border-[#0f2342]/30 bg-white/80 text-[#0f2342] hover:border-[#0f2342]'
+                }`}
+              >
+                {user ? (
+                  <>
+                    <UserCheck className="h-3.5 w-3.5 text-emerald-700" />
+                    {isAdvertiserView ? 'Voltar' : 'Meus Anúncios'}
+                  </>
+                ) : (
+                  <>
+                    <UserCircle2 className="h-3.5 w-3.5" />
+                    Entrar
+                  </>
+                )}
+              </button>
+              {showAdminButton && (
+                <button
+                  type="button"
+                  onClick={onOpenAdmin}
+                  className={`inline-flex items-center gap-1 rounded border px-2.5 py-1 text-[11px] font-semibold transition ${
+                    isAdminView
+                      ? 'border-[#0f2342] bg-[#0f2342] text-[#fdfbf3]'
+                      : 'border-[#0f2342]/30 bg-white/80 text-[#0f2342] hover:border-[#0f2342]'
+                  }`}
+                >
+                  <ShieldCheck className="h-3.5 w-3.5" />
+                  {isAdminView ? 'Voltar ao Jornal' : 'Admin'}
+                </button>
+              )}
+            </div>
           </div>
-          <p className="font-newspaper-body mt-2 text-sm italic text-[#334e68] sm:text-base">
-            {settings.subtitle}
-          </p>
+
+          <div className="py-5 text-center">
+            <div className="inline-flex flex-row items-center gap-3.5">
+              <IpirangaEmblem className="h-13 w-13 shrink-0 text-[#0f2342]" />
+              <h1 className="font-newspaper-title text-6xl font-extrabold tracking-tight text-[#0f2342]">
+                {settings.title}
+              </h1>
+            </div>
+            <p className="font-newspaper-body mt-2 text-base italic text-[#334e68]">
+              {settings.subtitle}
+            </p>
+          </div>
         </div>
 
-        {/* Barra de seções principais (Mobile-First com rolagem horizontal) + CTA */}
+        {/* Barra de seções principais (Mobile-First compacto) + CTA */}
         {!isAdminView && (
-          <div className="space-y-2 border-t border-b border-[#0f2342] py-2">
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <div className="space-y-1.5 border-t border-b border-[#0f2342] py-1.5 sm:space-y-2 sm:py-2">
+            <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:justify-between sm:gap-2">
               <nav
                 aria-label="Seções do jornal"
-                className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0"
+                className="no-scrollbar flex items-center gap-1 overflow-x-auto sm:gap-1.5"
               >
                 {PORTAL_SECTIONS.map((section) => (
                   <button
                     key={section}
                     type="button"
                     onClick={() => onSelectSection(section)}
-                    className={`min-h-[38px] shrink-0 whitespace-nowrap px-3 py-1.5 text-xs font-bold uppercase tracking-wider transition ${
+                    className={`min-h-[30px] shrink-0 whitespace-nowrap px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider transition sm:min-h-[38px] sm:px-3 sm:py-1.5 sm:text-xs ${
                       activeSection === section
                         ? 'bg-[#0f2342] text-[#fdfbf3]'
                         : 'text-[#0f2342] hover:bg-[#0f2342]/10'
@@ -157,7 +293,7 @@ export function NewspaperHeader({
               <button
                 type="button"
                 onClick={onOpenPublishAd}
-                className="inline-flex min-h-[40px] w-full shrink-0 items-center justify-center gap-1.5 bg-amber-700 px-3.5 py-2 text-xs font-bold uppercase tracking-wider text-white shadow-sm transition hover:bg-amber-800 sm:w-auto"
+                className="inline-flex min-h-[32px] w-full shrink-0 items-center justify-center gap-1.5 bg-amber-700 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-white shadow-sm transition hover:bg-amber-800 sm:min-h-[40px] sm:w-auto sm:px-3.5 sm:py-2 sm:text-xs"
               >
                 <Megaphone className="h-3.5 w-3.5" />
                 Publique seu anúncio
@@ -167,7 +303,7 @@ export function NewspaperHeader({
             {(activeSection === 'Capa' || activeSection === 'Notícias') && (
               <nav
                 aria-label="Editorias de notícias"
-                className="no-scrollbar flex items-center gap-1.5 overflow-x-auto border-t border-[#0f2342]/15 pt-2"
+                className="no-scrollbar flex items-center gap-1 overflow-x-auto border-t border-[#0f2342]/15 pt-1.5 sm:gap-1.5 sm:pt-2"
               >
                 <span className="shrink-0 text-[10px] font-bold uppercase tracking-widest text-[#486581]">
                   Editorias:
@@ -175,7 +311,7 @@ export function NewspaperHeader({
                 <button
                   type="button"
                   onClick={() => onSelectCategory('Todas')}
-                  className={`min-h-[32px] shrink-0 whitespace-nowrap rounded px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wider transition ${
+                  className={`min-h-[26px] shrink-0 whitespace-nowrap rounded px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider transition sm:min-h-[32px] sm:px-2.5 sm:py-1 sm:text-[11px] ${
                     selectedCategory === 'Todas'
                       ? 'bg-amber-700 text-white'
                       : 'text-[#1e3a5f] hover:bg-[#0f2342]/10'
@@ -188,7 +324,7 @@ export function NewspaperHeader({
                     key={cat}
                     type="button"
                     onClick={() => onSelectCategory(cat)}
-                    className={`min-h-[32px] shrink-0 whitespace-nowrap rounded px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wider transition ${
+                    className={`min-h-[26px] shrink-0 whitespace-nowrap rounded px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider transition sm:min-h-[32px] sm:px-2.5 sm:py-1 sm:text-[11px] ${
                       selectedCategory === cat
                         ? 'bg-amber-700 text-white'
                         : 'text-[#1e3a5f] hover:bg-[#0f2342]/10'
