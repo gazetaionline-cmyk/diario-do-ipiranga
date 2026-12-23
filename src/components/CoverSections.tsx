@@ -42,8 +42,12 @@ export function CoverCommercialBlocks({
   onSelectAd,
   onSelectSection,
 }: CoverCommercialBlocksProps) {
-  const classifiedAds = ads.slice(0, 4);
-  const autoAds = ads.slice(4, 7);
+  const classifiedAds = ads
+    .filter((a) => (a.category || 'Classificados') === 'Classificados')
+    .slice(0, 4);
+  const autoAds = ads.filter((a) => a.category === 'Autos').slice(0, 3);
+  const imoveisAds = ads.filter((a) => a.category === 'Imóveis').slice(0, 2);
+  const guiaAds = ads.filter((a) => a.category === 'Guia Comercial').slice(0, 2);
 
   return (
     <div className="space-y-8 py-8">
@@ -154,6 +158,19 @@ export function CoverCommercialBlocks({
           <p className="font-newspaper-body mt-2.5 text-sm text-[#1e3a5f]">
             Compra, venda e locação de casas, apartamentos e salas comerciais na região.
           </p>
+          {imoveisAds.length > 0 && (
+            <div className="mt-3 grid gap-3">
+              {imoveisAds.map((ad) => (
+                <AdSlotCard
+                  key={ad.id}
+                  ad={ad}
+                  sizeConfig={sizeMap.get(ad.sizeId) || smallSize}
+                  onPublishHere={(sizeId) => onPublishHere(sizeId)}
+                  onSelectAd={onSelectAd}
+                />
+              ))}
+            </div>
+          )}
           <button
             type="button"
             onClick={() => onPublishHere(mediumSize.id)}
@@ -183,6 +200,19 @@ export function CoverCommercialBlocks({
           <p className="font-newspaper-body mt-2.5 text-sm text-[#1e3a5f]">
             Empresas, comércios e prestadores de serviços recomendados no Ipiranga.
           </p>
+          {guiaAds.length > 0 && (
+            <div className="mt-3 grid gap-3">
+              {guiaAds.map((ad) => (
+                <AdSlotCard
+                  key={ad.id}
+                  ad={ad}
+                  sizeConfig={sizeMap.get(ad.sizeId) || smallSize}
+                  onPublishHere={(sizeId) => onPublishHere(sizeId)}
+                  onSelectAd={onSelectAd}
+                />
+              ))}
+            </div>
+          )}
           <button
             type="button"
             onClick={() => onPublishHere(smallSize.id)}
