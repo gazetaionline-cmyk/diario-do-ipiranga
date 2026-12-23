@@ -26,6 +26,7 @@ import type {
   NewspaperSettings,
   UserProfile,
 } from './types/newspaper';
+import { updatePageSeo } from './utils/seo';
 
 export function App() {
   const [settings, setSettings] = useState<NewspaperSettings>(DEFAULT_SETTINGS);
@@ -34,6 +35,7 @@ export function App() {
   const [loading, setLoading] = useState(true);
 
   const [activeSection, setActiveSection] = useState<PortalSection>('Capa');
+  const [activeRegion, setActiveRegion] = useState('Ipiranga');
   const [selectedCategory, setSelectedCategory] = useState('Todas');
   const [activeArticle, setActiveArticle] = useState<Article | null>(null);
   const [activeAd, setActiveAd] = useState<Ad | null>(null);
@@ -88,6 +90,69 @@ export function App() {
       if (found) setActiveAd(found);
     }
   }, [ads]);
+
+  // SEO dinâmico + JSON-LD (Google Indexação)
+  useEffect(() => {
+    const baseUrl =
+      typeof window !== 'undefined' ? window.location.origin : 'https://igazeta.web.app';
+
+    if (activeAd) {
+      updatePageSeo({
+        title: `${activeAd.title} — ${settings.title}`,
+        description: activeAd.body.slice(0, 155),
+        url: `${baseUrl}/anuncio/${activeAd.slug || activeAd.id}`,
+        image: activeAd.imageUrl,
+        structuredData: {
+          '@context': 'https://schema.org',
+          '@type': 'Product',
+          name: activeAd.title,
+          description: activeAd.body,
+          image: activeAd.imageUrl,
+          offers: activeAd.price
+            ? {
+                '@type': 'Offer',
+                price: activeAd.price,
+                priceCurrency: 'BRL',
+                availability: 'https://schema.org/InStock',
+              }
+            : undefined,
+        },
+      });
+      return;
+    }
+
+    if (activeArticle) {
+      updatePageSeo({
+        title: `${activeArticle.title} — ${settings.title}`,
+        description: activeArticle.subtitle,
+        url: `${baseUrl}/`,
+        image: activeArticle.imageUrl,
+        structuredData: {
+          '@context': 'https://schema.org',
+          '@type': 'NewsArticle',
+          headline: activeArticle.title,
+          description: activeArticle.subtitle,
+          image: activeArticle.imageUrl ? [activeArticle.imageUrl] : undefined,
+          datePublished: activeArticle.publishedAt,
+          author: { '@type': 'Person', name: activeArticle.author },
+        },
+      });
+      return;
+    }
+
+    updatePageSeo({
+      title: `${settings.title} (${activeRegion}) — Edição Digital`,
+      description: settings.subtitle,
+      url: `${baseUrl}/`,
+      structuredData: {
+        '@context': 'https://schema.org',
+        '@type': 'NewsMediaOrganization',
+        name: settings.title,
+        url: baseUrl,
+        areaServed: activeRegion,
+      },
+    });
+  }, [activeAd, activeArticle, activeRegion, settings.subtitle, settings.title]);
 
   const handleOpenAd = (ad: Ad) => {
     setActiveAd(ad);
@@ -196,6 +261,8 @@ export function App() {
           setIsAdminView(false);
           setIsAdvertiserView((v) => !v);
         }}
+        activeRegion={activeRegion}
+        onSelectRegion={setActiveRegion}
       />
 
       {toastMessage && (

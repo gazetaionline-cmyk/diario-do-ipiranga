@@ -1,5 +1,5 @@
 import type { User } from 'firebase/auth';
-import { Megaphone, ShieldCheck, UserCheck, UserCircle2 } from 'lucide-react';
+import { MapPin, Megaphone, ShieldCheck, UserCheck, UserCircle2 } from 'lucide-react';
 import { isFirebaseConfigured } from '../lib/firebase';
 import type { NewspaperSettings } from '../types/newspaper';
 import type { PortalSection } from './CoverSections';
@@ -26,6 +26,8 @@ interface NewspaperHeaderProps {
   user: User | null;
   isAdvertiserView: boolean;
   onOpenAdvertiser: () => void;
+  activeRegion: string;
+  onSelectRegion: (region: string) => void;
 }
 
 export function NewspaperHeader({
@@ -40,6 +42,8 @@ export function NewspaperHeader({
   user,
   isAdvertiserView,
   onOpenAdvertiser,
+  activeRegion,
+  onSelectRegion,
 }: NewspaperHeaderProps) {
   const formattedDate = new Intl.DateTimeFormat('pt-BR', {
     weekday: 'long',
@@ -53,10 +57,27 @@ export function NewspaperHeader({
       <div className="mx-auto max-w-6xl px-4 pt-3 pb-4">
         {/* Barra superior de edição */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#0f2342]/25 pb-2 text-xs uppercase tracking-widest text-[#1e3a5f]">
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-3">
             <span>{settings.editionLabel}</span>
             <span className="hidden sm:inline">•</span>
-            <span className="hidden sm:inline">{settings.cityLabel}</span>
+            <label className="inline-flex items-center gap-1 font-semibold text-[#0f2342]">
+              <MapPin className="h-3 w-3 text-amber-800" />
+              <select
+                aria-label="Selecionar bairro ou região"
+                value={activeRegion}
+                onChange={(e) => onSelectRegion(e.target.value)}
+                className="bg-transparent text-[11px] font-bold uppercase tracking-wider text-[#0f2342] focus:outline-none"
+              >
+                {(settings.regions && settings.regions.length > 0
+                  ? settings.regions
+                  : ['Ipiranga']
+                ).map((reg) => (
+                  <option key={reg} value={reg}>
+                    {reg}
+                  </option>
+                ))}
+              </select>
+            </label>
             <span
               className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
                 isFirebaseConfigured

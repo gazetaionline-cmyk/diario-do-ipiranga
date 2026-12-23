@@ -6,10 +6,11 @@ import {
   PauseCircle,
   PlayCircle,
   PlusCircle,
+  RefreshCw,
   Trash2,
   UserCheck,
 } from 'lucide-react';
-import { deleteAd, updateAdStatus } from '../services/newspaperService';
+import { deleteAd, renewAd, updateAdStatus } from '../services/newspaperService';
 import type { Ad, UserProfile } from '../types/newspaper';
 import { formatCpf } from '../utils/cpfAndSlug';
 
@@ -52,6 +53,11 @@ export function AdvertiserDashboard({
   const handleDelete = async (id: string) => {
     if (!confirm('Deseja excluir este anúncio permanentemente?')) return;
     await deleteAd(id);
+    await onRefresh();
+  };
+
+  const handleRenew = async (id: string) => {
+    await renewAd(id, 7);
     await onRefresh();
   };
 
@@ -169,6 +175,8 @@ export function AdvertiserDashboard({
                       className={`rounded px-1.5 py-0.5 ${
                         ad.status === 'active'
                           ? 'bg-emerald-100 text-emerald-800'
+                          : ad.status === 'pending_review'
+                          ? 'bg-purple-100 text-purple-900'
                           : ad.status === 'paused'
                           ? 'bg-amber-100 text-amber-800'
                           : 'bg-stone-200 text-stone-700'
@@ -176,6 +184,8 @@ export function AdvertiserDashboard({
                     >
                       {ad.status === 'active'
                         ? 'Ativo'
+                        : ad.status === 'pending_review'
+                        ? 'Em análise'
                         : ad.status === 'paused'
                         ? 'Pausado'
                         : 'Expirado'}
@@ -208,8 +218,8 @@ export function AdvertiserDashboard({
                 </div>
               </div>
 
-              <div className="flex items-center gap-2">
-                {ad.status !== 'expired' && (
+              <div className="flex flex-wrap items-center gap-2">
+                {ad.status !== 'expired' && ad.status !== 'pending_review' && (
                   <button
                     type="button"
                     onClick={() => handleToggleStatus(ad)}
@@ -226,6 +236,13 @@ export function AdvertiserDashboard({
                     )}
                   </button>
                 )}
+                <button
+                  type="button"
+                  onClick={() => handleRenew(ad.id)}
+                  className="inline-flex min-h-[38px] items-center gap-1 border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" /> +7 dias
+                </button>
                 <button
                   type="button"
                   onClick={() => handleDelete(ad.id)}

@@ -239,6 +239,44 @@ export async function updateAdStatus(id: string, status: AdStatus): Promise<void
   await updateDoc(doc(db, 'ads', id), { status });
 }
 
+export async function renewAd(id: string, days: number): Promise<void> {
+  const newExpiresAt = new Date(
+    Date.now() + days * 24 * 60 * 60 * 1000
+  ).toISOString();
+
+  if (!isFirebaseConfigured || !db) {
+    const list = readLocal<Ad[]>(LS_KEYS.ads, DEFAULT_ADS);
+    writeLocal(
+      LS_KEYS.ads,
+      list.map((ad) =>
+        ad.id === id
+          ? { ...ad, status: 'active' as AdStatus, expiresAt: newExpiresAt }
+          : ad
+      )
+    );
+    return;
+  }
+  await updateDoc(doc(db, 'ads', id), {
+    status: 'active',
+    expiresAt: newExpiresAt,
+  });
+}
+
+export async function purgeExpiredAds(
+  ads: Ad[],
+  graceDays = 15
+): Promise<number> {
+  const cutoff = Date.now() - graceDays * 24 * 60 * 60 * 1000;
+  const targets = ads.filter(
+    (ad) =>
+      ad.status === 'expired' && new Date(ad.expiresAt).getTime() <= cutoff
+  );
+  for (const ad of targets) {
+    await deleteAd(ad.id);
+  }
+  return targets.length;
+}
+
 export async function deleteAd(id: string): Promise<void> {
   if (!isFirebaseConfigured || !db) {
     const list = readLocal<Ad[]>(LS_KEYS.ads, DEFAULT_ADS);

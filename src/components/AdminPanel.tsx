@@ -29,6 +29,7 @@ import {
 import {
   deleteAd,
   deleteArticle,
+  purgeExpiredAds,
   saveArticle,
   saveSettings,
   updateAdStatus,
@@ -273,6 +274,16 @@ export function AdminPanel({
     await deleteAd(id);
     await onRefresh();
     showMessage('Anúncio excluído.');
+  };
+
+  const handlePurgeExpiredAds = async () => {
+    const removed = await purgeExpiredAds(ads, 15);
+    await onRefresh();
+    showMessage(
+      removed > 0
+        ? `${removed} anúncio(s) expirado(s) removido(s) com suas imagens.`
+        : 'Nenhum anúncio expirado há mais de 15 dias para limpar.'
+    );
   };
 
   const handleSaveSettings = async (e: React.FormEvent) => {
@@ -673,6 +684,19 @@ export function AdminPanel({
       {/* ABA ANÚNCIOS */}
       {tab === 'ads' && (
         <div className="mt-6 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-200 pb-3">
+            <span className="text-xs text-stone-600">
+              Modere anúncios sinalizados pela IA, pause, ative ou limpe expirados.
+            </span>
+            <button
+              type="button"
+              onClick={handlePurgeExpiredAds}
+              className="inline-flex items-center gap-1 border border-stone-400 bg-white px-3 py-1.5 text-xs font-bold uppercase text-stone-800 hover:border-stone-900"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              Limpar expirados (+15d)
+            </button>
+          </div>
           {ads.length === 0 ? (
             <p className="text-sm text-stone-600">Nenhum anúncio cadastrado ainda.</p>
           ) : (
@@ -688,30 +712,40 @@ export function AdminPanel({
                     className="h-16 w-24 border border-stone-300 object-cover"
                   />
                   <div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <span
                         className={`px-2 py-0.5 text-[10px] font-bold uppercase ${
                           ad.status === 'active'
                             ? 'bg-emerald-100 text-emerald-800'
-                            : ad.status === 'paused'
-                              ? 'bg-amber-100 text-amber-800'
-                              : 'bg-stone-200 text-stone-700'
+                            : ad.status === 'pending_review'
+                              ? 'bg-purple-100 text-purple-900'
+                              : ad.status === 'paused'
+                                ? 'bg-amber-100 text-amber-800'
+                                : 'bg-stone-200 text-stone-700'
                         }`}
                       >
                         {ad.status === 'active'
                           ? 'Ativo'
-                          : ad.status === 'paused'
-                            ? 'Pausado'
-                            : 'Expirado'}
+                          : ad.status === 'pending_review'
+                            ? 'Aguardando Aprovação'
+                            : ad.status === 'paused'
+                              ? 'Pausado'
+                              : 'Expirado'}
                       </span>
                       <span className="text-xs font-semibold text-stone-500">
                         {ad.advertiserName} • {ad.days} dias • R${' '}
                         {ad.pricePaid.toFixed(2).replace('.', ',')}
+                        {ad.couponCode ? ` • Cupom ${ad.couponCode}` : ''}
                       </span>
                     </div>
                     <h4 className="font-newspaper-title mt-1 text-base font-bold text-stone-900">
                       {ad.title}
                     </h4>
+                    {ad.moderationNote && (
+                      <p className="mt-0.5 text-xs font-medium text-purple-800">
+                        {ad.moderationNote}
+                      </p>
+                    )}
                     <p className="text-xs text-stone-500">
                       Expira em:{' '}
                       {new Date(ad.expiresAt).toLocaleDateString('pt-BR')}
@@ -734,7 +768,7 @@ export function AdminPanel({
                       ) : (
                         <>
                           <PlayCircle className="h-3.5 w-3.5 text-emerald-700" />
-                          Ativar
+                          {ad.status === 'pending_review' ? 'Aprovar' : 'Ativar'}
                         </>
                       )}
                     </button>

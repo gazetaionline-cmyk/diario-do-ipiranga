@@ -54,6 +54,11 @@ export const DEFAULT_SETTINGS: NewspaperSettings = {
     { id: '14d', label: '14 dias', days: 14, multiplier: 1.8 },
     { id: '30d', label: '30 dias', days: 30, multiplier: 3.5 },
   ],
+  coupons: [
+    { code: 'IPIRANGA50', discountPercent: 50, active: true },
+    { code: 'LANCAMENTO100', discountPercent: 100, active: true },
+  ],
+  regions: ['Ipiranga', 'Sacomã', 'Vila Prudente', 'Mooca', 'Cambuci'],
 };
 
 export const DEFAULT_ARTICLES: Article[] = [

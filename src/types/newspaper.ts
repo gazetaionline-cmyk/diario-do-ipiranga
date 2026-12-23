@@ -19,6 +19,12 @@ export interface AdDurationConfig {
   multiplier: number;
 }
 
+export interface PromoCoupon {
+  code: string;
+  discountPercent: number;
+  active: boolean;
+}
+
 export interface NewspaperSettings {
   title: string;
   subtitle: string;
@@ -29,6 +35,8 @@ export interface NewspaperSettings {
   minImageWidthPx: number;
   adSizes: AdSizeConfig[];
   adDurations: AdDurationConfig[];
+  coupons?: PromoCoupon[];
+  regions?: string[];
 }
 
 export interface Article {
@@ -50,7 +58,7 @@ export interface Article {
   submittedByCpf?: string;
 }
 
-export type AdStatus = 'active' | 'paused' | 'expired';
+export type AdStatus = 'active' | 'paused' | 'expired' | 'pending_review';
 
 export type AdCategory =
   | 'Classificados'
@@ -100,4 +108,7 @@ export interface Ad {
   areaM2?: number;
   businessSegment?: string;
   openingHours?: string;
+  couponCode?: string;
+  moderationNote?: string;
+  region?: string;
 }

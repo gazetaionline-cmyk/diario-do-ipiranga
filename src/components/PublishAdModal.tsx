@@ -17,6 +17,7 @@ import {
   createAd,
   uploadAdImage,
 } from '../services/newspaperService';
+import { reviewAdSubmission } from '../services/moderationService';
 import type {
   Ad,
   AdCategory,
@@ -98,6 +99,7 @@ export function PublishAdModal({
   const [previewImageUrl, setPreviewImageUrl] = useState<string>('');
 
   const [paymentMethod, setPaymentMethod] = useState<'pix' | 'card'>('pix');
+  const [couponInput, setCouponInput] = useState('');
   const [error, setError] = useState<string>('');
   const [isProcessing, setIsProcessing] = useState(false);
 
@@ -121,11 +123,23 @@ export function PublishAdModal({
   const isEligibleForFree =
     category === 'Classificados' && Boolean(profile?.cpf) && activeFreeCount === 0;
 
+  const appliedCoupon = useMemo(() => {
+    const code = couponInput.trim().toUpperCase();
+    if (!code) return null;
+    return (
+      (settings.coupons || []).find(
+        (c) => c.active && c.code.toUpperCase() === code
+      ) || null
+    );
+  }, [couponInput, settings.coupons]);
+
   const totalPrice = useMemo(() => {
     if (!selectedSize || !selectedDuration) return 0;
     if (isEligibleForFree) return 0;
-    return Number((selectedSize.basePrice * selectedDuration.multiplier).toFixed(2));
-  }, [selectedSize, selectedDuration, isEligibleForFree]);
+    const raw = selectedSize.basePrice * selectedDuration.multiplier;
+    const discount = appliedCoupon ? appliedCoupon.discountPercent / 100 : 0;
+    return Number(Math.max(0, raw * (1 - discount)).toFixed(2));
+  }, [selectedSize, selectedDuration, isEligibleForFree, appliedCoupon]);
 
   const onCropComplete = useCallback((_: Area, areaPixels: Area) => {
     setCroppedAreaPixels(areaPixels);
@@ -159,14 +173,6 @@ export function PublishAdModal({
     if (!title.trim()) return 'Informe o título do anúncio.';
     if (!body.trim()) return 'Informe o texto do anúncio.';
     if (!rawImageUrl) return 'Envie uma imagem para o seu anúncio.';
-
-    const fullText = `${advertiserName} ${title} ${body} ${contact}`.toLowerCase();
-    const blocked = settings.forbiddenWords.find((w) =>
-      w.trim() ? fullText.includes(w.trim().toLowerCase()) : false
-    );
-    if (blocked) {
-      return `O texto contém um termo não permitido pela moderação automática ("${blocked}").`;
-    }
     return null;
   };
 
@@ -212,6 +218,13 @@ export function PublishAdModal({
     setError('');
     setIsProcessing(true);
     try {
+      const modResult = await reviewAdSubmission({
+        title: title.trim(),
+        body: body.trim(),
+        advertiserName: advertiserName.trim(),
+        forbiddenWords: settings.forbiddenWords,
+      });
+
       const imageUrl = await uploadAdImage(croppedBlob, 'anuncio.jpg');
       const now = new Date();
       const expires = new Date(
@@ -220,8 +233,8 @@ export function PublishAdModal({
       const parsedPrice = Number(priceInput.replace(',', '.'));
 
       const created = await createAd({
-        title: title.trim(),
-        body: body.trim(),
+        title: (modResult.suggestedTitle || title).trim(),
+        body: (modResult.suggestedBody || body).trim(),
         contact: contact.trim() || whatsapp.trim(),
         advertiserName: advertiserName.trim(),
         imageUrl,
@@ -229,7 +242,9 @@ export function PublishAdModal({
         durationId: selectedDuration.id,
         days: selectedDuration.days,
         pricePaid: totalPrice,
-        status: 'active',
+        status: modResult.needsHumanReview ? 'pending_review' : 'active',
+        moderationNote: modResult.reason,
+        couponCode: appliedCoupon?.code,
         createdAt: now.toISOString(),
         expiresAt: expires.toISOString(),
         category,
@@ -865,9 +880,33 @@ export function PublishAdModal({
                   </strong>
                 </div>
                 <div className="text-lg font-extrabold text-amber-800">
-                  R$ {totalPrice.toFixed(2).replace('.', ',')}
+                  {totalPrice === 0
+                    ? 'GRATUITO'
+                    : `R$ ${totalPrice.toFixed(2).replace('.', ',')}`}
                 </div>
               </div>
+
+              {!isEligibleForFree && (
+                <div className="mt-3 border-b border-stone-200 pb-3">
+                  <label className="block text-xs font-bold uppercase text-stone-700">
+                    Cupom promocional (opcional)
+                  </label>
+                  <div className="mt-1 flex items-center gap-2">
+                    <input
+                      type="text"
+                      value={couponInput}
+                      onChange={(e) => setCouponInput(e.target.value)}
+                      placeholder="Ex: IPIRANGA50"
+                      className="flex-1 border border-stone-400 bg-[#fdfbf3] px-3 py-1.5 text-sm uppercase"
+                    />
+                    {appliedCoupon && (
+                      <span className="rounded bg-emerald-100 px-2.5 py-1 text-xs font-bold text-emerald-800">
+                        -{appliedCoupon.discountPercent}% aplicado
+                      </span>
+                    )}
+                  </div>
+                </div>
+              )}
 
               <div className="mt-3">
                 <span className="block text-xs font-bold uppercase text-stone-700">
