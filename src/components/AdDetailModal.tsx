@@ -1,8 +1,10 @@
 import {
+  AtSign,
   Calendar,
   Check,
   Clock,
   Eye,
+  Globe,
   MapPin,
   MessageCircle,
   Share2,
@@ -34,6 +36,18 @@ export function AdDetailModal({ ad, onClose, onMetricUpdated }: AdDetailModalPro
 
   const youtubeId = extractYouTubeId(ad.youtubeUrl);
   const whatsappUrl = buildWhatsAppUrl(ad.whatsapp || ad.contact, ad.title);
+
+  const normalizedWebsite = ad.websiteUrl
+    ? ad.websiteUrl.startsWith('http')
+      ? ad.websiteUrl
+      : `https://${ad.websiteUrl}`
+    : null;
+
+  const normalizedInstagram = ad.instagram
+    ? ad.instagram.startsWith('http')
+      ? ad.instagram
+      : `https://instagram.com/${ad.instagram.replace(/^@/, '').trim()}`
+    : null;
 
   const createdDate = new Date(ad.createdAt);
   const expiresDate = new Date(ad.expiresAt);
@@ -200,6 +214,36 @@ export function AdDetailModal({ ad, onClose, onMetricUpdated }: AdDetailModalPro
                 <span className="border border-[#0f2342]/20 bg-white px-2.5 py-1 text-xs font-semibold text-[#0f2342]">
                   {ad.openingHours}
                 </span>
+              )}
+            </div>
+          )}
+
+          {/* Links externos: Site e Instagram */}
+          {(normalizedWebsite || normalizedInstagram) && (
+            <div className="mt-4 flex flex-wrap gap-2">
+              {normalizedWebsite && (
+                <a
+                  href={normalizedWebsite}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex min-h-[38px] items-center gap-1.5 border border-[#0f2342]/30 bg-white px-3 py-1.5 text-xs font-bold text-[#0f2342] transition hover:border-[#0f2342]"
+                >
+                  <Globe className="h-3.5 w-3.5 text-amber-800" />
+                  Visitar Site
+                </a>
+              )}
+              {normalizedInstagram && (
+                <a
+                  href={normalizedInstagram}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex min-h-[38px] items-center gap-1.5 border border-[#0f2342]/30 bg-white px-3 py-1.5 text-xs font-bold text-[#0f2342] transition hover:border-[#0f2342]"
+                >
+                  <AtSign className="h-3.5 w-3.5 text-pink-700" />
+                  {ad.instagram?.startsWith('http')
+                    ? 'Instagram'
+                    : `@${ad.instagram?.replace(/^@/, '')}`}
+                </a>
               )}
             </div>
           )}

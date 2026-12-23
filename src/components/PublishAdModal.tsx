@@ -77,6 +77,8 @@ export function PublishAdModal({
   const [location, setLocation] = useState('Ipiranga, São Paulo - SP');
   const [priceInput, setPriceInput] = useState('');
   const [youtubeUrl, setYoutubeUrl] = useState('');
+  const [websiteUrl, setWebsiteUrl] = useState('');
+  const [instagram, setInstagram] = useState('');
 
   // Campos específicos por categoria
   const [vehicleType, setVehicleType] = useState<'Carro' | 'Moto'>('Carro');
@@ -252,6 +254,8 @@ export function PublishAdModal({
         location: location.trim() || 'Ipiranga, São Paulo - SP',
         whatsapp: whatsapp.trim() || undefined,
         youtubeUrl: youtubeUrl.trim() || undefined,
+        websiteUrl: websiteUrl.trim() || undefined,
+        instagram: instagram.trim() || undefined,
         ownerUid: user.uid,
         ownerCpf: profile.cpf,
         ...(category === 'Autos'
@@ -603,6 +607,33 @@ export function PublishAdModal({
                     value={youtubeUrl}
                     onChange={(e) => setYoutubeUrl(e.target.value)}
                     placeholder="https://youtu.be/..."
+                    className="mt-1 w-full border border-stone-400 bg-white px-3 py-2 text-sm focus:border-stone-900 focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="block text-xs font-bold uppercase text-stone-700">
+                    Site (opcional)
+                  </label>
+                  <input
+                    type="url"
+                    value={websiteUrl}
+                    onChange={(e) => setWebsiteUrl(e.target.value)}
+                    placeholder="https://seusite.com.br"
+                    className="mt-1 w-full border border-stone-400 bg-white px-3 py-2 text-sm focus:border-stone-900 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold uppercase text-stone-700">
+                    Instagram (opcional)
+                  </label>
+                  <input
+                    type="text"
+                    value={instagram}
+                    onChange={(e) => setInstagram(e.target.value)}
+                    placeholder="@sualoja ou link do perfil"
                     className="mt-1 w-full border border-stone-400 bg-white px-3 py-2 text-sm focus:border-stone-900 focus:outline-none"
                   />
                 </div>

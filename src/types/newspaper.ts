@@ -96,6 +96,8 @@ export interface Ad {
   location?: string;
   whatsapp?: string;
   youtubeUrl?: string;
+  websiteUrl?: string;
+  instagram?: string;
   slug?: string;
   views?: number;
   whatsappClicks?: number;
