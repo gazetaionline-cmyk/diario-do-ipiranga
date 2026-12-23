@@ -56,6 +56,7 @@ export interface Article {
   isReaderSubmission?: boolean;
   submittedByUid?: string;
   submittedByCpf?: string;
+  views?: number;
 }
 
 export type AdStatus = 'active' | 'paused' | 'expired' | 'pending_review';

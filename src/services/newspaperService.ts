@@ -227,6 +227,23 @@ export async function incrementAdMetric(
   }
 }
 
+export async function incrementArticleViews(id: string): Promise<void> {
+  if (!isFirebaseConfigured || !db) {
+    const list = readLocal<Article[]>(LS_KEYS.articles, DEFAULT_ARTICLES);
+    writeLocal(
+      LS_KEYS.articles,
+      list.map((a) => (a.id === id ? { ...a, views: (a.views || 0) + 1 } : a))
+    );
+    return;
+  }
+
+  try {
+    await updateDoc(doc(db, 'articles', id), { views: increment(1) });
+  } catch (err) {
+    console.warn('Não foi possível atualizar views da matéria:', err);
+  }
+}
+
 const LS_COVER_VIEWS_KEY = 'jornal_cover_views_v1';
 
 export async function recordAndGetCoverViews(): Promise<number> {

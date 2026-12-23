@@ -1,5 +1,5 @@
 import { onAuthStateChanged, type User } from 'firebase/auth';
-import { CheckCircle2, Loader2 } from 'lucide-react';
+import { CheckCircle2, Eye, Loader2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AdDetailModal } from './components/AdDetailModal';
 import { AdSlotCard } from './components/AdSlotCard';
@@ -24,6 +24,7 @@ import {
   getAds,
   getArticles,
   getSettings,
+  incrementArticleViews,
   recordAndGetCoverViews,
 } from './services/newspaperService';
 import type {
@@ -185,6 +186,15 @@ export function App() {
     );
   };
 
+  const handleOpenArticle = (article: Article) => {
+    const bumped = { ...article, views: (article.views || 0) + 1 };
+    setActiveArticle(bumped);
+    setArticles((prev) =>
+      prev.map((a) => (a.id === article.id ? bumped : a))
+    );
+    incrementArticleViews(article.id);
+  };
+
   const openPublishModal = (sizeId?: string) => {
     setPublishInitialSizeId(sizeId);
     setPublishModalOpen(true);
@@ -221,8 +231,10 @@ export function App() {
   );
 
   const totalAdViews = useMemo(
-    () => ads.reduce((sum, a) => sum + (a.views || 0), 0),
-    [ads]
+    () =>
+      ads.reduce((sum, a) => sum + (a.views || 0), 0) +
+      articles.reduce((sum, art) => sum + (art.views || 0), 0),
+    [ads, articles]
   );
   const totalWhatsappClicks = useMemo(
     () => ads.reduce((sum, a) => sum + (a.whatsappClicks || 0), 0),
@@ -348,7 +360,7 @@ export function App() {
             <section className="grid gap-6 border-b-2 border-[#0f2342] pb-8 lg:grid-cols-3">
               {featuredArticle ? (
                 <article
-                  onClick={() => setActiveArticle(featuredArticle)}
+                  onClick={() => handleOpenArticle(featuredArticle)}
                   className="group cursor-pointer lg:col-span-2 lg:border-r lg:border-[#0f2342]/20 lg:pr-6"
                 >
                   <span className="text-xs font-bold uppercase tracking-widest text-amber-800">
@@ -360,8 +372,14 @@ export function App() {
                   <p className="font-newspaper-body mt-2 text-base text-[#1e3a5f]">
                     {featuredArticle.subtitle}
                   </p>
-                  <div className="mt-2 text-xs text-[#486581]">
-                    Por <strong>{featuredArticle.author}</strong>
+                  <div className="mt-2 flex items-center justify-between gap-2 text-xs text-[#486581]">
+                    <span>
+                      Por <strong>{featuredArticle.author}</strong>
+                    </span>
+                    <span className="inline-flex items-center gap-1 text-[11px] text-[#627d98]">
+                      <Eye className="h-3 w-3" />
+                      {featuredArticle.views ?? 0}
+                    </span>
                   </div>
                   {featuredArticle.imageUrl && (
                     <div className="mt-4 overflow-hidden border border-[#0f2342]/20">
@@ -427,7 +445,7 @@ export function App() {
                   {secondaryArticles.map((art) => (
                     <article
                       key={art.id}
-                      onClick={() => setActiveArticle(art)}
+                      onClick={() => handleOpenArticle(art)}
                       className="group flex cursor-pointer flex-col justify-between border-b border-[#0f2342]/20 pb-4 md:border-r md:border-b-0 md:pr-5 md:last:border-r-0"
                     >
                       <div>
@@ -450,8 +468,12 @@ export function App() {
                           {art.subtitle}
                         </p>
                       </div>
-                      <div className="mt-3 text-xs font-semibold text-[#486581]">
-                        Por {art.author}
+                      <div className="mt-3 flex items-center justify-between gap-2 text-xs font-semibold text-[#486581]">
+                        <span className="truncate">Por {art.author}</span>
+                        <span className="inline-flex shrink-0 items-center gap-1 text-[10px] font-medium text-[#627d98]">
+                          <Eye className="h-3 w-3" />
+                          {art.views ?? 0}
+                        </span>
                       </div>
                     </article>
                   ))}

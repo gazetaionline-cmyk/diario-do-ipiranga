@@ -1,4 +1,4 @@
-import { Megaphone, PlusCircle } from 'lucide-react';
+import { Eye, Megaphone, MessageCircle, PlusCircle } from 'lucide-react';
 import type { Ad, AdSizeConfig } from '../types/newspaper';
 
 interface AdSlotCardProps {
@@ -81,11 +81,24 @@ export function AdSlotCard({
         </p>
       </div>
 
-      {ad.contact && (
-        <div className="mt-3 border-t border-[#0f2342]/15 pt-2 text-xs font-semibold text-amber-900">
-          {ad.contact}
-        </div>
-      )}
+      <div className="mt-3 flex items-center justify-between gap-2 border-t border-[#0f2342]/15 pt-2">
+        <span className="truncate text-xs font-semibold text-amber-900">
+          {ad.contact || ''}
+        </span>
+        <span
+          className="inline-flex shrink-0 items-center gap-2 text-[10px] font-medium text-[#627d98]"
+          title="Visualizações e cliques no WhatsApp"
+        >
+          <span className="inline-flex items-center gap-0.5">
+            <Eye className="h-3 w-3" />
+            {ad.views ?? 0}
+          </span>
+          <span className="inline-flex items-center gap-0.5">
+            <MessageCircle className="h-3 w-3" />
+            {ad.whatsappClicks ?? 0}
+          </span>
+        </span>
+      </div>
     </article>
   );
 }

@@ -1,4 +1,4 @@
-import { ExternalLink, X } from 'lucide-react';
+import { ExternalLink, Eye, X } from 'lucide-react';
 import type { Article } from '../types/newspaper';
 
 interface ArticleModalProps {
@@ -46,8 +46,14 @@ export function ArticleModal({ article, onClose }: ArticleModalProps) {
           {article.subtitle}
         </p>
 
-        <div className="mt-2 text-xs text-[#486581]">
-          Por <strong className="text-[#0f2342]">{article.author}</strong> • {dateLabel}
+        <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-[#486581]">
+          <span>
+            Por <strong className="text-[#0f2342]">{article.author}</strong> •{' '}
+            {dateLabel}
+          </span>
+          <span className="inline-flex items-center gap-1 text-[11px] text-[#627d98]">
+            • <Eye className="h-3 w-3" /> {article.views ?? 0}
+          </span>
         </div>
 
         {article.imageUrl && (
