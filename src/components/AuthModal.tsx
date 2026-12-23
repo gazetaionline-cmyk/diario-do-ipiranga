@@ -65,7 +65,7 @@ export function AuthModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-[#0f2342]/60 p-0 sm:items-center sm:p-4">
+    <div className="fixed inset-0 z-[60] flex items-end justify-center bg-[#0f2342]/60 p-0 sm:items-center sm:p-4">
       <div className="w-full max-w-md border-t-4 border-[#0f2342] bg-[#fdfbf3] p-5 shadow-2xl sm:border-2">
         <div className="flex items-start justify-between gap-3 border-b border-[#0f2342]/20 pb-3">
           <div>

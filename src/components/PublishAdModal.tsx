@@ -1174,7 +1174,14 @@ export function PublishAdModal({
                 )}
               </div>
             ) : (
-              <div className="flex items-center justify-between border-t border-stone-300 pt-4">
+              <div className="space-y-3 border-t border-stone-300 pt-4">
+                {error && (
+                  <div className="flex items-center gap-2 border border-red-300 bg-red-50 p-3 text-xs font-medium text-red-800">
+                    <AlertTriangle className="h-4 w-4 shrink-0" />
+                    <span>{error}</span>
+                  </div>
+                )}
+                <div className="flex items-center justify-between">
                 <button
                   type="button"
                   onClick={() => setStep(2)}
@@ -1199,6 +1206,7 @@ export function PublishAdModal({
                     ? 'Publicar anúncio gratuito'
                     : 'Gerar Pix e publicar'}
                 </button>
+                </div>
               </div>
             )}
           </div>
