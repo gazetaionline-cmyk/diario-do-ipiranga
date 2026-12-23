@@ -9,7 +9,7 @@ interface CoverStatsBarProps {
 }
 
 /**
- * Mostrador compacto de audiência e desempenho comercial na capa (Mobile-First).
+ * Faixa ultra-compacta de indicadores na capa (ocupa espaço mínimo no mobile e desktop).
  */
 export function CoverStatsBar({
   coverViews,
@@ -22,30 +22,26 @@ export function CoverStatsBar({
 
   const items = [
     {
-      label: 'Views no Portal',
+      label: 'views',
       value: totalViews.toLocaleString('pt-BR'),
-      sub: `${coverViews.toLocaleString('pt-BR')} na capa`,
       icon: Eye,
       accent: 'text-[#0f2342]',
     },
     {
-      label: 'Cliques WhatsApp',
+      label: 'cliques',
       value: whatsappClicks.toLocaleString('pt-BR'),
-      sub: 'Contatos diretos',
       icon: MessageCircle,
       accent: 'text-emerald-700',
     },
     {
-      label: 'Anúncios Ativos',
+      label: 'anúncios',
       value: activeAdsCount.toLocaleString('pt-BR'),
-      sub: 'Vitrine regional',
       icon: Megaphone,
       accent: 'text-amber-800',
     },
     {
-      label: 'Matérias no Ar',
+      label: 'matérias',
       value: publishedArticlesCount.toLocaleString('pt-BR'),
-      sub: 'Cobertura local',
       icon: Newspaper,
       accent: 'text-[#0f2342]',
     },
@@ -54,29 +50,17 @@ export function CoverStatsBar({
   return (
     <section
       aria-label="Indicadores do jornal"
-      className="mb-6 grid grid-cols-2 gap-2.5 sm:grid-cols-4"
+      className="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 border border-[#0f2342]/15 bg-white/70 px-3 py-1.5 text-[11px] text-[#486581]"
     >
       {items.map((item) => {
         const Icon = item.icon;
         return (
-          <div
-            key={item.label}
-            className="flex items-center gap-2.5 border border-[#0f2342]/20 bg-white/80 px-3 py-2.5"
-          >
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#fdfbf3] border border-[#0f2342]/15">
-              <Icon className={`h-4 w-4 ${item.accent}`} />
-            </div>
-            <div className="min-w-0">
-              <div className="truncate text-[10px] font-bold uppercase tracking-wider text-[#486581]">
-                {item.label}
-              </div>
-              <div className="font-newspaper-title text-lg font-extrabold leading-tight text-[#0f2342]">
-                {item.value}
-              </div>
-              <div className="truncate text-[10px] text-[#486581]">
-                {item.sub}
-              </div>
-            </div>
+          <div key={item.label} className="inline-flex items-center gap-1.5">
+            <Icon className={`h-3.5 w-3.5 shrink-0 ${item.accent}`} />
+            <span>
+              <strong className="font-bold text-[#0f2342]">{item.value}</strong>{' '}
+              {item.label}
+            </span>
           </div>
         );
       })}
