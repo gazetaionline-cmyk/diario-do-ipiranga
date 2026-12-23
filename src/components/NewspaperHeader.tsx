@@ -1,6 +1,5 @@
 import type { User } from 'firebase/auth';
 import { MapPin, Megaphone, ShieldCheck, UserCheck, UserCircle2 } from 'lucide-react';
-import { isFirebaseConfigured } from '../lib/firebase';
 import type { NewspaperSettings } from '../types/newspaper';
 import type { PortalSection } from './CoverSections';
 import { IpirangaEmblem } from './IpirangaEmblem';
@@ -78,15 +77,6 @@ export function NewspaperHeader({
                 ))}
               </select>
             </label>
-            <span
-              className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
-                isFirebaseConfigured
-                  ? 'bg-emerald-100 text-emerald-800'
-                  : 'bg-amber-100 text-amber-800'
-              }`}
-            >
-              {isFirebaseConfigured ? 'Firebase Conectado' : 'Modo Demo Local'}
-            </span>
           </div>
 
           <div className="flex items-center gap-2">
