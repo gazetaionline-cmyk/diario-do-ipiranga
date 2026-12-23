@@ -309,14 +309,8 @@ export function PublishAdModal({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-xs"
-      onClick={onClose}
-    >
-      <div
-        className="max-h-[92vh] w-full max-w-3xl overflow-y-auto border-2 border-stone-900 bg-[#fbf8f1] p-6 shadow-2xl"
-        onClick={(e) => e.stopPropagation()}
-      >
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-xs">
+      <div className="max-h-[92vh] w-full max-w-3xl overflow-y-auto border-2 border-stone-900 bg-[#fbf8f1] p-6 shadow-2xl">
         {/* Header */}
         <div className="flex items-start justify-between border-b border-stone-300 pb-3">
           <div>
