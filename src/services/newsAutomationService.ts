@@ -7,7 +7,21 @@ export interface TrendingNewsItem {
   description: string;
   sourceName: string;
   topic: string;
+  imageUrl?: string;
 }
+
+const CATEGORY_FALLBACK_IMAGES: Record<string, string> = {
+  Cidade:
+    'https://images.unsplash.com/photo-1449824913935-59a10b8d2000?auto=format&fit=crop&w=1000&q=80',
+  Economia:
+    'https://images.unsplash.com/photo-1504711434969-e33886168f5c?auto=format&fit=crop&w=1000&q=80',
+  Cultura:
+    'https://images.unsplash.com/photo-1555396273-367ea4eb4db5?auto=format&fit=crop&w=1000&q=80',
+  Esportes:
+    'https://images.unsplash.com/photo-1461896836934-ffe607ba8211?auto=format&fit=crop&w=1000&q=80',
+  Tecnologia:
+    'https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=1000&q=80',
+};
 
 const DEFAULT_REGIONAL_TOPICS = [
   { label: 'Ipiranga', query: 'Ipiranga São Paulo' },
@@ -67,6 +81,7 @@ export async function fetchTrendingRegionalNews(
             description: stripHtml(String(item.description || '')),
             sourceName,
             topic: topic.label,
+            imageUrl: item.thumbnail || item.enclosure?.link || undefined,
           });
         }
       } catch {
@@ -85,13 +100,17 @@ export async function rewriteNewsWithGemini(
   categories: string[],
   geminiApiKey?: string
 ): Promise<Omit<Article, 'id'>> {
+  const defaultCategory = categories[0] || 'Cidade';
   const fallbackArticle: Omit<Article, 'id'> = {
     title: item.title,
     subtitle: `Atualização regional (${item.topic}) — Fonte: ${item.sourceName}`,
-    category: categories[0] || 'Cidade',
+    category: defaultCategory,
     author: `Redação Auto (${item.sourceName})`,
-    content: `${item.description || item.title}\n\nCom informações de ${item.sourceName}. Leia a cobertura original em: ${item.link}`,
-    imageUrl: '',
+    content: `${item.description || item.title}\n\nCom informações de ${item.sourceName}.`,
+    imageUrl:
+      item.imageUrl ||
+      CATEGORY_FALLBACK_IMAGES[defaultCategory] ||
+      CATEGORY_FALLBACK_IMAGES.Cidade,
     featured: false,
     publishedAt: new Date().toISOString(),
     status: 'published',
@@ -139,15 +158,19 @@ Tópico: ${item.topic}`;
     if (!rawText) return fallbackArticle;
 
     const parsed = JSON.parse(rawText);
+    const chosenCategory = categories.includes(parsed.category)
+      ? parsed.category
+      : fallbackArticle.category;
     return {
       title: String(parsed.title || fallbackArticle.title).slice(0, 120),
       subtitle: String(parsed.subtitle || fallbackArticle.subtitle).slice(0, 180),
-      category: categories.includes(parsed.category)
-        ? parsed.category
-        : fallbackArticle.category,
+      category: chosenCategory,
       author: `Redação IA • ${item.sourceName}`,
       content: String(parsed.content || fallbackArticle.content),
-      imageUrl: '',
+      imageUrl:
+        item.imageUrl ||
+        CATEGORY_FALLBACK_IMAGES[chosenCategory] ||
+        CATEGORY_FALLBACK_IMAGES.Cidade,
       featured: false,
       publishedAt: new Date().toISOString(),
       status: 'published',

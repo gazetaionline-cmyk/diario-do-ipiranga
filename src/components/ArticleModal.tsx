@@ -1,4 +1,4 @@
-import { X } from 'lucide-react';
+import { ExternalLink, X } from 'lucide-react';
 import type { Article } from '../types/newspaper';
 
 interface ArticleModalProps {
@@ -20,38 +20,38 @@ export function ArticleModal({ article, onClose }: ArticleModalProps) {
       onClick={onClose}
     >
       <div
-        className="max-h-[90vh] w-full max-w-2xl overflow-y-auto border-2 border-stone-900 bg-[#fbf8f1] p-6 shadow-2xl"
+        className="max-h-[90vh] w-full max-w-2xl overflow-y-auto border-2 border-[#0f2342] bg-[#fdfbf3] p-6 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-start justify-between gap-4 border-b border-stone-300 pb-3">
+        <div className="flex items-start justify-between gap-4 border-b border-[#0f2342]/20 pb-3">
           <div>
             <span className="text-xs font-bold uppercase tracking-widest text-amber-800">
               {article.category}
             </span>
-            <h2 className="font-newspaper-title mt-1 text-2xl font-extrabold leading-tight text-stone-900 sm:text-3xl">
+            <h2 className="font-newspaper-title mt-1 text-2xl font-extrabold leading-tight text-[#0f2342] sm:text-3xl">
               {article.title}
             </h2>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="rounded p-1 text-stone-600 hover:bg-stone-200 hover:text-stone-900"
+            className="rounded p-1 text-[#0f2342] hover:bg-[#0f2342]/10"
             aria-label="Fechar matéria"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
 
-        <p className="font-newspaper-body mt-3 text-base italic text-stone-700">
+        <p className="font-newspaper-body mt-3 text-base italic text-[#1e3a5f]">
           {article.subtitle}
         </p>
 
-        <div className="mt-2 text-xs text-stone-500">
-          Por <strong className="text-stone-700">{article.author}</strong> • {dateLabel}
+        <div className="mt-2 text-xs text-[#486581]">
+          Por <strong className="text-[#0f2342]">{article.author}</strong> • {dateLabel}
         </div>
 
         {article.imageUrl && (
-          <div className="mt-4 overflow-hidden border border-stone-300">
+          <div className="mt-4 overflow-hidden border border-[#0f2342]/20">
             <img
               src={article.imageUrl}
               alt={article.title}
@@ -60,11 +60,25 @@ export function ArticleModal({ article, onClose }: ArticleModalProps) {
           </div>
         )}
 
-        <div className="font-newspaper-body mt-5 space-y-4 text-base leading-relaxed text-stone-800">
+        <div className="font-newspaper-body mt-5 space-y-4 text-base leading-relaxed text-[#1e3a5f]">
           {article.content.split('\n').map((paragraph, idx) =>
             paragraph.trim() ? <p key={idx}>{paragraph}</p> : null
           )}
         </div>
+
+        {article.sourceUrl && (
+          <div className="mt-6 border-t border-[#0f2342]/20 pt-4">
+            <a
+              href={article.sourceUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 bg-[#0f2342] px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-[#fdfbf3] transition hover:bg-amber-700 sm:w-auto"
+            >
+              <ExternalLink className="h-4 w-4" />
+              Ver matéria / vídeo na fonte original ({article.sourceName || 'link'})
+            </a>
+          </div>
+        )}
       </div>
     </div>
   );

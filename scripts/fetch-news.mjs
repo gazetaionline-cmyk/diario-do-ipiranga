@@ -19,6 +19,44 @@ const TOPICS = [
 const CATEGORIES = ['Cidade', 'Economia', 'Cultura', 'Esportes', 'Tecnologia'];
 const MAX_NEW_PER_RUN = 3;
 
+const CATEGORY_FALLBACK_IMAGES = {
+  Cidade:
+    'https://images.unsplash.com/photo-1449824913935-59a10b8d2000?auto=format&fit=crop&w=1000&q=80',
+  Economia:
+    'https://images.unsplash.com/photo-1504711434969-e33886168f5c?auto=format&fit=crop&w=1000&q=80',
+  Cultura:
+    'https://images.unsplash.com/photo-1555396273-367ea4eb4db5?auto=format&fit=crop&w=1000&q=80',
+  Esportes:
+    'https://images.unsplash.com/photo-1461896836934-ffe607ba8211?auto=format&fit=crop&w=1000&q=80',
+  Tecnologia:
+    'https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=1000&q=80',
+};
+
+async function tryExtractOgImage(url) {
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5000);
+    const res = await fetch(url, {
+      redirect: 'follow',
+      signal: controller.signal,
+      headers: { 'User-Agent': 'Mozilla/5.0' },
+    });
+    clearTimeout(timer);
+    if (!res.ok) return '';
+    const html = await res.text();
+    const match =
+      html.match(/<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']/i) ||
+      html.match(/<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:image["']/i);
+    const found = match?.[1] || '';
+    if (found.startsWith('http') && !found.includes('lh3.googleusercontent.com/J6_coFbogxhRI9iM864NL_liGXvsQp2AupsKei7z0cNNfDvGUmWUy20nuUhkREQ')) {
+      return found;
+    }
+    return '';
+  } catch {
+    return '';
+  }
+}
+
 function decodeXml(str) {
   return str
     .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
@@ -137,9 +175,15 @@ async function main() {
     if (existingUrls.has(item.link) || existingTitles.has(item.title.toLowerCase())) continue;
 
     const rewritten = await rewriteWithGemini(item, geminiKey);
+    const ogImg = await tryExtractOgImage(item.link);
+    const imageUrl =
+      ogImg ||
+      CATEGORY_FALLBACK_IMAGES[rewritten.category] ||
+      CATEGORY_FALLBACK_IMAGES.Cidade;
+
     await db.collection('articles').add({
       ...rewritten,
-      imageUrl: '',
+      imageUrl,
       featured: publishedCount === 0 && existingSnap.empty,
       publishedAt: new Date().toISOString(),
       status: 'published',
