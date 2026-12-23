@@ -74,6 +74,7 @@ export interface UserProfile {
   photoURL?: string;
   cpf: string;
   createdAt: string;
+  blocked?: boolean;
 }
 
 export interface Ad {

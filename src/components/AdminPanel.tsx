@@ -17,11 +17,17 @@ import {
   Rss,
   Settings,
   Sparkles,
+  Tag,
   Trash2,
+  Users,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { auth, isFirebaseConfigured } from '../lib/firebase';
-import { signInWithGoogle } from '../services/authService';
+import {
+  getAllUsers,
+  setUserBlocked,
+  signInWithGoogle,
+} from '../services/authService';
 import {
   fetchTrendingRegionalNews,
   rewriteNewsWithGemini,
@@ -35,7 +41,13 @@ import {
   saveSettings,
   updateAdStatus,
 } from '../services/newspaperService';
-import type { Ad, Article, NewspaperSettings } from '../types/newspaper';
+import type {
+  Ad,
+  Article,
+  NewspaperSettings,
+  UserProfile,
+} from '../types/newspaper';
+import { formatCpf } from '../utils/cpfAndSlug';
 
 interface AdminPanelProps {
   user: User | null;
@@ -45,7 +57,7 @@ interface AdminPanelProps {
   onRefresh: () => Promise<void>;
 }
 
-type AdminTab = 'articles' | 'feed' | 'ads' | 'settings';
+type AdminTab = 'articles' | 'feed' | 'ads' | 'users' | 'settings';
 
 const LS_GEMINI_KEY = 'jornal_admin_gemini_key';
 const ADMIN_EMAIL = 'gazetai.online@gmail.com';
@@ -95,6 +107,20 @@ export function AdminPanel({
   const [trendingItems, setTrendingItems] = useState<TrendingNewsItem[]>([]);
   const [loadingFeed, setLoadingFeed] = useState(false);
   const [importingLink, setImportingLink] = useState<string | null>(null);
+
+  // Usuários & Cupons
+  const [usersList, setUsersList] = useState<UserProfile[]>([]);
+  const [loadingUsers, setLoadingUsers] = useState(false);
+  const [newCouponCode, setNewCouponCode] = useState('');
+  const [newCouponDiscount, setNewCouponDiscount] = useState('50');
+
+  useEffect(() => {
+    if (tab !== 'users') return;
+    setLoadingUsers(true);
+    getAllUsers()
+      .then(setUsersList)
+      .finally(() => setLoadingUsers(false));
+  }, [tab]);
 
   const showMessage = (msg: string) => {
     setFeedback(msg);
@@ -352,6 +378,35 @@ export function AdminPanel({
     showMessage('Configurações dinâmicas atualizadas!');
   };
 
+  const handleToggleUserBlocked = async (u: UserProfile) => {
+    const nextBlocked = !u.blocked;
+    await setUserBlocked(u.uid, nextBlocked);
+    setUsersList((prev) =>
+      prev.map((item) =>
+        item.uid === u.uid ? { ...item, blocked: nextBlocked } : item
+      )
+    );
+    showMessage(
+      nextBlocked ? `Usuário ${u.displayName} bloqueado.` : `Usuário ${u.displayName} desbloqueado.`
+    );
+  };
+
+  const handleAddCoupon = () => {
+    const code = newCouponCode.trim().toUpperCase();
+    const discount = Math.min(100, Math.max(1, Number(newCouponDiscount) || 0));
+    if (!code) return;
+    const current = draftSettings.coupons || [];
+    if (current.some((c) => c.code.toUpperCase() === code)) {
+      showMessage(`Cupom ${code} já existe.`);
+      return;
+    }
+    setDraftSettings({
+      ...draftSettings,
+      coupons: [...current, { code, discountPercent: discount, active: true }],
+    });
+    setNewCouponCode('');
+  };
+
   return (
     <section className="mx-auto max-w-6xl px-4 py-6">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b-2 border-stone-900 pb-4">
@@ -425,6 +480,18 @@ export function AdminPanel({
         </button>
         <button
           type="button"
+          onClick={() => setTab('users')}
+          className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold uppercase tracking-wider ${
+            tab === 'users'
+              ? 'bg-stone-900 text-white'
+              : 'border border-stone-300 bg-white text-stone-700'
+          }`}
+        >
+          <Users className="h-3.5 w-3.5" />
+          Usuários
+        </button>
+        <button
+          type="button"
           onClick={() => setTab('settings')}
           className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold uppercase tracking-wider ${
             tab === 'settings'
@@ -433,7 +500,7 @@ export function AdminPanel({
           }`}
         >
           <Settings className="h-3.5 w-3.5" />
-          Configurações Dinâmicas
+          Valores, Cupons & Config
         </button>
       </div>
 
@@ -836,6 +903,78 @@ export function AdminPanel({
         </div>
       )}
 
+      {/* ABA USUÁRIOS */}
+      {tab === 'users' && (
+        <div className="mt-6 space-y-3">
+          <div className="flex items-center justify-between border-b border-stone-200 pb-3">
+            <h3 className="font-newspaper-title text-lg font-bold text-stone-900">
+              Anunciantes e Leitores Cadastrados ({usersList.length})
+            </h3>
+          </div>
+
+          {loadingUsers ? (
+            <div className="flex items-center gap-2 py-6 text-sm text-stone-600">
+              <Loader2 className="h-4 w-4 animate-spin" />
+              Carregando usuários...
+            </div>
+          ) : usersList.length === 0 ? (
+            <p className="text-sm text-stone-600">
+              Nenhum usuário cadastrado com CPF ainda.
+            </p>
+          ) : (
+            usersList.map((u) => {
+              const userAdsCount = ads.filter(
+                (a) => a.ownerUid === u.uid || (u.cpf && a.ownerCpf === u.cpf)
+              ).length;
+              return (
+                <div
+                  key={u.uid}
+                  className="flex flex-wrap items-center justify-between gap-4 border border-stone-300 bg-white p-4"
+                >
+                  <div className="flex items-center gap-3">
+                    {u.photoURL && (
+                      <img
+                        src={u.photoURL}
+                        alt={u.displayName}
+                        className="h-10 w-10 rounded-full border border-stone-300"
+                      />
+                    )}
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-bold text-stone-900">
+                          {u.displayName}
+                        </span>
+                        {u.blocked && (
+                          <span className="rounded bg-red-100 px-2 py-0.5 text-[10px] font-bold uppercase text-red-800">
+                            Bloqueado
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-xs text-stone-600">
+                        {u.email} • CPF: <strong>{formatCpf(u.cpf)}</strong> •{' '}
+                        {userAdsCount} anúncio(s)
+                      </div>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => handleToggleUserBlocked(u)}
+                    className={`border px-3 py-1.5 text-xs font-bold uppercase ${
+                      u.blocked
+                        ? 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+                        : 'border-red-200 text-red-700 hover:bg-red-50'
+                    }`}
+                  >
+                    {u.blocked ? 'Desbloquear' : 'Bloquear'}
+                  </button>
+                </div>
+              );
+            })
+          )}
+        </div>
+      )}
+
       {/* ABA CONFIGURAÇÕES DINÂMICAS */}
       {tab === 'settings' && (
         <form onSubmit={handleSaveSettings} className="mt-6 space-y-6">
@@ -1020,6 +1159,98 @@ export function AdminPanel({
                         className="mt-0.5 w-full border border-stone-300 px-2 py-1"
                       />
                     </label>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="border border-stone-300 bg-[#fbf8f1] p-4">
+            <div className="flex items-center gap-2">
+              <Tag className="h-4 w-4 text-amber-800" />
+              <h3 className="font-newspaper-title text-lg font-bold text-stone-900">
+                Cupons Promocionais
+              </h3>
+            </div>
+            <div className="mt-3 flex flex-wrap items-end gap-2">
+              <div>
+                <label className="block text-[11px] font-bold uppercase text-stone-700">
+                  Código do Cupom
+                </label>
+                <input
+                  type="text"
+                  value={newCouponCode}
+                  onChange={(e) => setNewCouponCode(e.target.value)}
+                  placeholder="EX: IPIRANGA30"
+                  className="mt-1 border border-stone-400 bg-white px-3 py-1.5 text-sm uppercase"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold uppercase text-stone-700">
+                  Desconto (%)
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  max={100}
+                  value={newCouponDiscount}
+                  onChange={(e) => setNewCouponDiscount(e.target.value)}
+                  className="mt-1 w-24 border border-stone-400 bg-white px-3 py-1.5 text-sm"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={handleAddCoupon}
+                className="inline-flex items-center gap-1 bg-amber-700 px-3 py-2 text-xs font-bold uppercase text-white hover:bg-amber-800"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Adicionar Cupom
+              </button>
+            </div>
+
+            <div className="mt-3 space-y-2">
+              {(draftSettings.coupons || []).map((coupon, idx) => (
+                <div
+                  key={coupon.code}
+                  className="flex flex-wrap items-center justify-between gap-2 border border-stone-300 bg-white px-3 py-2 text-xs"
+                >
+                  <div className="flex items-center gap-3">
+                    <strong className="font-mono text-sm text-[#0f2342]">
+                      {coupon.code}
+                    </strong>
+                    <span className="font-semibold text-amber-800">
+                      -{coupon.discountPercent}%
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const next = [...(draftSettings.coupons || [])];
+                        next[idx] = { ...coupon, active: !coupon.active };
+                        setDraftSettings({ ...draftSettings, coupons: next });
+                      }}
+                      className={`px-2.5 py-1 font-bold uppercase ${
+                        coupon.active
+                          ? 'bg-emerald-100 text-emerald-800'
+                          : 'bg-stone-200 text-stone-700'
+                      }`}
+                    >
+                      {coupon.active ? 'Ativo' : 'Inativo'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const next = (draftSettings.coupons || []).filter(
+                          (_, i) => i !== idx
+                        );
+                        setDraftSettings({ ...draftSettings, coupons: next });
+                      }}
+                      className="border border-red-200 p-1 text-red-700 hover:bg-red-50"
+                      title="Remover cupom"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
                   </div>
                 </div>
               ))}

@@ -1,5 +1,14 @@
 import { GoogleAuthProvider, signInWithPopup, signOut, type User } from 'firebase/auth';
-import { doc, getDoc, setDoc } from 'firebase/firestore';
+import {
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  orderBy,
+  query,
+  setDoc,
+  updateDoc,
+} from 'firebase/firestore';
 import { auth, db, isFirebaseConfigured } from '../lib/firebase';
 import type { UserProfile } from '../types/newspaper';
 import { normalizeCpf } from '../utils/cpfAndSlug';
@@ -59,4 +68,37 @@ export async function saveUserProfileCpf(
 
   await setDoc(doc(db, 'users', user.uid), profile, { merge: true });
   return profile;
+}
+
+export async function getAllUsers(): Promise<UserProfile[]> {
+  if (!isFirebaseConfigured || !db) {
+    try {
+      const raw = localStorage.getItem(LS_PROFILE_KEY);
+      return raw ? [JSON.parse(raw) as UserProfile] : [];
+    } catch {
+      return [];
+    }
+  }
+
+  const q = query(collection(db, 'users'), orderBy('createdAt', 'desc'));
+  const snap = await getDocs(q);
+  return snap.docs.map((d) => d.data() as UserProfile);
+}
+
+export async function setUserBlocked(uid: string, blocked: boolean): Promise<void> {
+  if (!isFirebaseConfigured || !db) {
+    try {
+      const raw = localStorage.getItem(LS_PROFILE_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as UserProfile;
+      if (parsed.uid === uid) {
+        localStorage.setItem(LS_PROFILE_KEY, JSON.stringify({ ...parsed, blocked }));
+      }
+    } catch {
+      // Ignora
+    }
+    return;
+  }
+
+  await updateDoc(doc(db, 'users', uid), { blocked });
 }
