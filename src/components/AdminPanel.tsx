@@ -848,7 +848,10 @@ export function AdminPanel({
                               : 'Expirado'}
                       </span>
                       <span className="text-xs font-semibold text-stone-500">
-                        {ad.advertiserName} • {ad.days} dias • R${' '}
+                        {ad.advertiserName} •{' '}
+                        {settings.adSizes.find((s) => s.id === ad.sizeId)?.name ||
+                          ad.sizeId}{' '}
+                        • {ad.days} dias • R${' '}
                         {ad.pricePaid.toFixed(2).replace('.', ',')}
                         {ad.couponCode ? ` • Cupom ${ad.couponCode}` : ''}
                       </span>

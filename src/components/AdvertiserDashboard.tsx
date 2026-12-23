@@ -159,7 +159,11 @@ export function AdvertiserDashboard({
             Classificados Gerais é gratuito!
           </div>
         ) : (
-          myAds.map((ad) => (
+          myAds.map((ad) => {
+            const sizeName =
+              settings.adSizes.find((s) => s.id === ad.sizeId)?.name ||
+              ad.sizeId;
+            return (
             <div
               key={ad.id}
               className="flex flex-col justify-between gap-4 border border-[#0f2342]/25 bg-white/90 p-4 sm:flex-row sm:items-center"
@@ -176,6 +180,9 @@ export function AdvertiserDashboard({
                   <div className="flex flex-wrap items-center gap-2 text-[10px] font-bold uppercase tracking-wider">
                     <span className="text-amber-800">
                       {ad.category || 'Classificados'}
+                    </span>
+                    <span className="rounded bg-[#0f2342]/10 px-1.5 py-0.5 text-[#0f2342]">
+                      {sizeName}
                     </span>
                     <span
                       className={`rounded px-1.5 py-0.5 ${
@@ -196,10 +203,16 @@ export function AdvertiserDashboard({
                         ? 'Pausado'
                         : 'Expirado'}
                     </span>
-                    {ad.pricePaid === 0 && (
-                      <span className="rounded bg-blue-100 px-1.5 py-0.5 text-blue-900">
-                        Gratuito (CPF)
+                    {ad.couponCode ? (
+                      <span className="rounded bg-amber-100 px-1.5 py-0.5 text-amber-900">
+                        Cupom {ad.couponCode}
                       </span>
+                    ) : (
+                      ad.pricePaid === 0 && (
+                        <span className="rounded bg-blue-100 px-1.5 py-0.5 text-blue-900">
+                          Gratuito (CPF)
+                        </span>
+                      )
                     )}
                   </div>
                   <button
@@ -265,7 +278,8 @@ export function AdvertiserDashboard({
                 </button>
               </div>
             </div>
-          ))
+            );
+          })
         )}
       </div>
 
