@@ -1,23 +1,32 @@
 import type { User } from 'firebase/auth';
+import { doc, onSnapshot } from 'firebase/firestore';
 import {
   AlertTriangle,
+  Check,
   CheckCircle2,
-  CreditCard,
+  Copy,
   ImagePlus,
   Loader2,
   QrCode,
+  RefreshCw,
   ShieldCheck,
   Sparkles,
   X,
 } from 'lucide-react';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import Cropper, { type Area } from 'react-easy-crop';
+import { db } from '../lib/firebase';
 import {
   countActiveFreeAdsByCpf,
   createAd,
   uploadAdImage,
 } from '../services/newspaperService';
 import { reviewAdSubmission } from '../services/moderationService';
+import {
+  checkPixPaymentStatus,
+  createPixPayment,
+  type PixPaymentData,
+} from '../services/paymentService';
 import type {
   Ad,
   AdCategory,
@@ -100,10 +109,15 @@ export function PublishAdModal({
   const [croppedBlob, setCroppedBlob] = useState<Blob | null>(null);
   const [previewImageUrl, setPreviewImageUrl] = useState<string>('');
 
-  const [paymentMethod, setPaymentMethod] = useState<'pix' | 'card'>('pix');
   const [couponInput, setCouponInput] = useState('');
   const [error, setError] = useState<string>('');
   const [isProcessing, setIsProcessing] = useState(false);
+
+  const [pendingAd, setPendingAd] = useState<Ad | null>(null);
+  const [pixData, setPixData] = useState<PixPaymentData | null>(null);
+  const [pixCopied, setPixCopied] = useState(false);
+  const [isCheckingPix, setIsCheckingPix] = useState(false);
+  const [pixConfirmed, setPixConfirmed] = useState(false);
 
   const selectedSize = useMemo(
     () => settings.adSizes.find((s) => s.id === sizeId) || settings.adSizes[0],
@@ -123,7 +137,7 @@ export function PublishAdModal({
   );
 
   const allowedFreeCount =
-    profile?.customFreeAdsLimit ?? (settings.freeAdsLimitPerCpf ?? 1);
+    profile?.customFreeAdsLimit ?? (settings.freeAdsLimitPerCpf ?? 0);
 
   const isEligibleForFree =
     category === 'Classificados' &&
@@ -151,6 +165,52 @@ export function PublishAdModal({
   const onCropComplete = useCallback((_: Area, areaPixels: Area) => {
     setCroppedAreaPixels(areaPixels);
   }, []);
+
+  useEffect(() => {
+    if (!isOpen || !pendingAd || !pixData || pixConfirmed) return;
+
+    let finished = false;
+    const finishApproval = (updatedFields: Partial<Ad>) => {
+      if (finished) return;
+      finished = true;
+      setPixConfirmed(true);
+      const finalAd: Ad = { ...pendingAd, ...updatedFields };
+      setTimeout(() => {
+        onPublished(finalAd);
+        onClose();
+      }, 1200);
+    };
+
+    const unsubscribe = db
+      ? onSnapshot(doc(db, 'ads', pendingAd.id), (snap) => {
+          if (!snap.exists()) return;
+          const data = snap.data() as Partial<Ad>;
+          if (data.status && data.status !== 'pending_payment') {
+            finishApproval(data);
+          }
+        })
+      : undefined;
+
+    const interval = window.setInterval(() => {
+      void checkPixPaymentStatus(pendingAd.id)
+        .then((res) => {
+          if (res.paid) {
+            finishApproval({
+              status: res.adStatus as Ad['status'],
+              paymentStatus: res.paymentStatus,
+            });
+          }
+        })
+        .catch(() => {
+          // Silencioso no polling automático; o usuário pode clicar em verificar manualmente
+        });
+    }, 5000);
+
+    return () => {
+      unsubscribe?.();
+      window.clearInterval(interval);
+    };
+  }, [isOpen, pendingAd, pixData, pixConfirmed, onPublished, onClose]);
 
   if (!isOpen || !selectedSize || !selectedDuration) return null;
 
@@ -239,6 +299,11 @@ export function PublishAdModal({
       );
       const parsedPrice = Number(priceInput.replace(',', '.'));
 
+      const targetStatus: 'active' | 'pending_review' = modResult.needsHumanReview
+        ? 'pending_review'
+        : 'active';
+      const isPaidAd = totalPrice > 0;
+
       const created = await createAd({
         title: (modResult.suggestedTitle || title).trim(),
         body: (modResult.suggestedBody || body).trim(),
@@ -249,7 +314,8 @@ export function PublishAdModal({
         durationId: selectedDuration.id,
         days: selectedDuration.days,
         pricePaid: totalPrice,
-        status: modResult.needsHumanReview ? 'pending_review' : 'active',
+        status: isPaidAd ? 'pending_payment' : targetStatus,
+        targetStatus: isPaidAd ? targetStatus : undefined,
         moderationNote: modResult.reason,
         couponCode: appliedCoupon?.code,
         createdAt: now.toISOString(),
@@ -286,8 +352,15 @@ export function PublishAdModal({
           : {}),
       });
 
-      onPublished(created);
-      onClose();
+      if (!isPaidAd) {
+        onPublished(created);
+        onClose();
+        return;
+      }
+
+      const generatedPix = await createPixPayment(created.id);
+      setPendingAd(created);
+      setPixData(generatedPix);
     } catch (err) {
       setError(
         err instanceof Error
@@ -296,6 +369,47 @@ export function PublishAdModal({
       );
     } finally {
       setIsProcessing(false);
+    }
+  };
+
+  const handleCopyPix = async () => {
+    if (!pixData?.qrCode) return;
+    try {
+      await navigator.clipboard.writeText(pixData.qrCode);
+      setPixCopied(true);
+      setTimeout(() => setPixCopied(false), 2500);
+    } catch {
+      setError('Não foi possível copiar automaticamente. Selecione e copie o código.');
+    }
+  };
+
+  const handleManualCheckPix = async () => {
+    if (!pendingAd || isCheckingPix) return;
+    setIsCheckingPix(true);
+    setError('');
+    try {
+      const res = await checkPixPaymentStatus(pendingAd.id);
+      if (res.paid) {
+        setPixConfirmed(true);
+        setTimeout(() => {
+          onPublished({
+            ...pendingAd,
+            status: res.adStatus as Ad['status'],
+            paymentStatus: res.paymentStatus,
+          });
+          onClose();
+        }, 900);
+      } else {
+        setError(
+          'Pagamento ainda não compensado. Aguarde alguns segundos após pagar o Pix e tente novamente.'
+        );
+      }
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : 'Erro ao verificar pagamento.'
+      );
+    } finally {
+      setIsCheckingPix(false);
     }
   };
 
@@ -376,8 +490,7 @@ export function PublishAdModal({
                 <div className="flex items-center gap-2">
                   <ShieldCheck className="h-4 w-4 shrink-0 text-amber-800" />
                   <span>
-                    Entre com sua conta <strong>Google + CPF</strong> para publicar (1º
-                    anúncio em Classificados é <strong>gratuito</strong>).
+                    Entre com sua conta <strong>Google + CPF</strong> para publicar seu anúncio.
                   </span>
                 </div>
                 <button
@@ -941,59 +1054,153 @@ export function PublishAdModal({
 
               <div className="mt-3">
                 <span className="block text-xs font-bold uppercase text-stone-700">
-                  Forma de pagamento (Ambiente Sandbox MVP)
+                  Forma de pagamento
                 </span>
-                <div className="mt-2 grid grid-cols-2 gap-3">
-                  <button
-                    type="button"
-                    onClick={() => setPaymentMethod('pix')}
-                    className={`flex items-center gap-2 border p-3 text-left text-xs font-bold ${
-                      paymentMethod === 'pix'
-                        ? 'border-2 border-amber-700 bg-amber-50'
-                        : 'border-stone-300'
-                    }`}
-                  >
-                    <QrCode className="h-4 w-4 text-amber-700" />
-                    Pix Instantâneo
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setPaymentMethod('card')}
-                    className={`flex items-center gap-2 border p-3 text-left text-xs font-bold ${
-                      paymentMethod === 'card'
-                        ? 'border-2 border-amber-700 bg-amber-50'
-                        : 'border-stone-300'
-                    }`}
-                  >
-                    <CreditCard className="h-4 w-4 text-amber-700" />
-                    Cartão de Crédito
-                  </button>
-                </div>
+                {totalPrice === 0 ? (
+                  <div className="mt-2 flex items-center gap-2 border border-emerald-300 bg-emerald-50 p-3 text-xs font-bold text-emerald-900">
+                    <CheckCircle2 className="h-4 w-4 text-emerald-700" />
+                    Publicação gratuita — sem cobrança necessária.
+                  </div>
+                ) : (
+                  <div className="mt-2 flex items-center justify-between gap-2 border-2 border-amber-700 bg-amber-50 p-3 text-xs font-bold text-stone-900">
+                    <div className="flex items-center gap-2">
+                      <QrCode className="h-4 w-4 text-amber-700" />
+                      <span>Pix Instantâneo (Mercado Pago)</span>
+                    </div>
+                    <span className="text-[11px] font-semibold text-emerald-800">
+                      Liberação automática
+                    </span>
+                  </div>
+                )}
               </div>
             </div>
 
-            <div className="flex items-center justify-between border-t border-stone-300 pt-4">
-              <button
-                type="button"
-                onClick={() => setStep(2)}
-                className="border border-stone-400 px-4 py-2 text-xs font-bold uppercase text-stone-700 hover:border-stone-900"
-              >
-                ← Editar anúncio
-              </button>
-              <button
-                type="button"
-                onClick={handleConfirmPaymentAndPublish}
-                disabled={isProcessing}
-                className="inline-flex items-center gap-2 bg-emerald-700 px-6 py-2.5 text-xs font-bold uppercase tracking-wider text-white shadow hover:bg-emerald-800 disabled:opacity-60"
-              >
-                {isProcessing ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
+            {pixData && pendingAd ? (
+              <div className="border-2 border-emerald-700 bg-white p-5">
+                {pixConfirmed ? (
+                  <div className="flex flex-col items-center gap-2 py-6 text-center">
+                    <CheckCircle2 className="h-12 w-12 text-emerald-600" />
+                    <h4 className="text-lg font-extrabold text-emerald-900">
+                      Pagamento Pix confirmado!
+                    </h4>
+                    <p className="text-sm text-stone-600">
+                      Seu anúncio foi liberado e está sendo publicado...
+                    </p>
+                  </div>
                 ) : (
-                  <CheckCircle2 className="h-4 w-4" />
+                  <div className="space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-200 pb-3">
+                      <div>
+                        <h4 className="text-sm font-extrabold uppercase text-stone-900">
+                          Pague com Pix para liberar seu anúncio
+                        </h4>
+                        <p className="text-xs text-stone-600">
+                          Escaneie o QR Code ou use o Pix Copia e Cola no app do seu banco.
+                        </p>
+                      </div>
+                      <span className="rounded bg-amber-100 px-3 py-1 text-sm font-extrabold text-amber-900">
+                        R$ {pixData.amount.toFixed(2).replace('.', ',')}
+                      </span>
+                    </div>
+
+                    <div className="grid gap-4 md:grid-cols-[200px_1fr] md:items-center">
+                      <div className="flex justify-center border border-stone-200 bg-white p-2">
+                        {pixData.qrCodeBase64 ? (
+                          <img
+                            src={`data:image/png;base64,${pixData.qrCodeBase64}`}
+                            alt="QR Code Pix Mercado Pago"
+                            className="h-44 w-44 object-contain"
+                          />
+                        ) : (
+                          <div className="flex h-44 w-44 items-center justify-center text-xs text-stone-500">
+                            QR Code indisponível
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="space-y-3">
+                        <div>
+                          <label className="block text-xs font-bold uppercase text-stone-700">
+                            Pix Copia e Cola
+                          </label>
+                          <div className="mt-1 flex gap-2">
+                            <input
+                              type="text"
+                              readOnly
+                              value={pixData.qrCode}
+                              onClick={(e) => e.currentTarget.select()}
+                              className="flex-1 border border-stone-300 bg-stone-50 px-2.5 py-2 font-mono text-xs text-stone-800"
+                            />
+                            <button
+                              type="button"
+                              onClick={handleCopyPix}
+                              className="inline-flex items-center gap-1.5 bg-stone-900 px-3 py-2 text-xs font-bold uppercase text-white hover:bg-stone-800"
+                            >
+                              {pixCopied ? (
+                                <>
+                                  <Check className="h-3.5 w-3.5 text-emerald-400" />
+                                  Copiado
+                                </>
+                              ) : (
+                                <>
+                                  <Copy className="h-3.5 w-3.5" />
+                                  Copiar
+                                </>
+                              )}
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center justify-between gap-2 rounded bg-sky-50 px-3 py-2 text-xs text-sky-900">
+                          <span className="inline-flex items-center gap-1.5 font-medium">
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            Aguardando confirmação automática do Mercado Pago...
+                          </span>
+                          <button
+                            type="button"
+                            onClick={handleManualCheckPix}
+                            disabled={isCheckingPix}
+                            className="inline-flex items-center gap-1 border border-sky-700 bg-white px-2.5 py-1 text-[11px] font-bold uppercase text-sky-900 hover:bg-sky-100 disabled:opacity-60"
+                          >
+                            <RefreshCw
+                              className={`h-3 w-3 ${isCheckingPix ? 'animate-spin' : ''}`}
+                            />
+                            Já paguei
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
                 )}
-                Confirmar pagamento e publicar agora
-              </button>
-            </div>
+              </div>
+            ) : (
+              <div className="flex items-center justify-between border-t border-stone-300 pt-4">
+                <button
+                  type="button"
+                  onClick={() => setStep(2)}
+                  className="border border-stone-400 px-4 py-2 text-xs font-bold uppercase text-stone-700 hover:border-stone-900"
+                >
+                  ← Editar anúncio
+                </button>
+                <button
+                  type="button"
+                  onClick={handleConfirmPaymentAndPublish}
+                  disabled={isProcessing}
+                  className="inline-flex items-center gap-2 bg-emerald-700 px-6 py-2.5 text-xs font-bold uppercase tracking-wider text-white shadow hover:bg-emerald-800 disabled:opacity-60"
+                >
+                  {isProcessing ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : totalPrice === 0 ? (
+                    <CheckCircle2 className="h-4 w-4" />
+                  ) : (
+                    <QrCode className="h-4 w-4" />
+                  )}
+                  {totalPrice === 0
+                    ? 'Publicar anúncio gratuito'
+                    : 'Gerar Pix e publicar'}
+                </button>
+              </div>
+            )}
           </div>
         )}
       </div>

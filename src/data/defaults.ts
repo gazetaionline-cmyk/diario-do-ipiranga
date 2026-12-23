@@ -59,7 +59,7 @@ export const DEFAULT_SETTINGS: NewspaperSettings = {
     { code: 'LANCAMENTO100', discountPercent: 100, active: true },
   ],
   regions: ['Ipiranga', 'Sacomã', 'Vila Prudente', 'Mooca', 'Cambuci'],
-  freeAdsLimitPerCpf: 1,
+  freeAdsLimitPerCpf: 0,
 };
 
 export const DEFAULT_ARTICLES: Article[] = [

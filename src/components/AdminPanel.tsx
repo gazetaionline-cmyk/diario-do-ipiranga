@@ -393,7 +393,7 @@ export function AdminPanel({
   };
 
   const handleChangeUserFreeLimit = async (u: UserProfile, delta: number) => {
-    const current = u.customFreeAdsLimit ?? (draftSettings.freeAdsLimitPerCpf ?? 1);
+    const current = u.customFreeAdsLimit ?? (draftSettings.freeAdsLimitPerCpf ?? 0);
     const nextLimit = Math.max(0, current + delta);
     await setUserFreeAdsLimit(u.uid, nextLimit);
     setUsersList((prev) =>
@@ -849,18 +849,22 @@ export function AdminPanel({
                             ? 'bg-emerald-100 text-emerald-800'
                             : ad.status === 'pending_review'
                               ? 'bg-purple-100 text-purple-900'
-                              : ad.status === 'paused'
-                                ? 'bg-amber-100 text-amber-800'
-                                : 'bg-stone-200 text-stone-700'
+                              : ad.status === 'pending_payment'
+                                ? 'bg-sky-100 text-sky-900'
+                                : ad.status === 'paused'
+                                  ? 'bg-amber-100 text-amber-800'
+                                  : 'bg-stone-200 text-stone-700'
                         }`}
                       >
                         {ad.status === 'active'
                           ? 'Ativo'
                           : ad.status === 'pending_review'
                             ? 'Aguardando Aprovação'
-                            : ad.status === 'paused'
-                              ? 'Pausado'
-                              : 'Expirado'}
+                            : ad.status === 'pending_payment'
+                              ? 'Aguardando Pix'
+                              : ad.status === 'paused'
+                                ? 'Pausado'
+                                : 'Expirado'}
                       </span>
                       <span className="text-xs font-semibold text-stone-500">
                         {ad.advertiserName} •{' '}
@@ -987,7 +991,7 @@ export function AdminPanel({
                       </button>
                       <strong className="min-w-[16px] text-center text-[#0f2342]">
                         {u.customFreeAdsLimit ??
-                          (draftSettings.freeAdsLimitPerCpf ?? 1)}
+                          (draftSettings.freeAdsLimitPerCpf ?? 0)}
                       </strong>
                       <button
                         type="button"
@@ -1098,7 +1102,7 @@ export function AdminPanel({
                 type="number"
                 min={0}
                 max={20}
-                value={draftSettings.freeAdsLimitPerCpf ?? 1}
+                value={draftSettings.freeAdsLimitPerCpf ?? 0}
                 onChange={(e) =>
                   setDraftSettings({
                     ...draftSettings,
