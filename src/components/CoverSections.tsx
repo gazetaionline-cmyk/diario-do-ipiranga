@@ -1,0 +1,296 @@
+import { Building2, Car, Home, Newspaper, PlusCircle, Tag } from 'lucide-react';
+import type { Ad, AdSizeConfig } from '../types/newspaper';
+import { AdSlotCard } from './AdSlotCard';
+
+export type PortalSection =
+  | 'Capa'
+  | 'Classificados'
+  | 'Autos'
+  | 'Imóveis'
+  | 'Guia Comercial'
+  | 'Notícias';
+
+interface CoverCommercialBlocksProps {
+  ads: Ad[];
+  sizeMap: Map<string, AdSizeConfig>;
+  smallSize: AdSizeConfig;
+  mediumSize: AdSizeConfig;
+  onPublishHere: (sizeId?: string) => void;
+  onSelectAd?: (ad: Ad) => void;
+  onSelectSection: (section: PortalSection) => void;
+}
+
+/**
+ * Blocos comerciais organizados da capa:
+ * - 4 posições para Classificados Gerais (layout em quadrados de tamanhos variados)
+ * - 3 posições para Autos
+ * - Áreas dedicadas para Imóveis e Guia Comercial
+ */
+export function CoverCommercialBlocks({
+  ads,
+  sizeMap,
+  smallSize,
+  mediumSize,
+  onPublishHere,
+  onSelectAd,
+  onSelectSection,
+}: CoverCommercialBlocksProps) {
+  const classifiedAds = ads.slice(0, 4);
+  const autoAds = ads.slice(4, 7);
+
+  return (
+    <div className="space-y-8 py-8">
+      {/* CLASSIFICADOS GERAIS — 4 posições em grade de jornal impresso */}
+      <section className="border-b-2 border-[#0f2342] pb-8">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-[#0f2342]/25 pb-2">
+          <div className="flex items-center gap-2">
+            <Tag className="h-4 w-4 text-amber-800" />
+            <h3 className="font-newspaper-title text-xl font-bold uppercase tracking-wide text-[#0f2342]">
+              Classificados Gerais
+            </h3>
+            <span className="rounded bg-[#0f2342]/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#0f2342]">
+              4 posições na capa
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => onSelectSection('Classificados')}
+            className="text-xs font-bold uppercase tracking-wider text-amber-800 hover:underline"
+          >
+            Ver todos os classificados →
+          </button>
+        </div>
+
+        {/* Layout em quadrados de tamanhos diferentes */}
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {[0, 1, 2, 3].map((idx) => {
+            const ad = classifiedAds[idx];
+            const isHeroBox = idx === 0;
+            const slotSize = ad
+              ? sizeMap.get(ad.sizeId) || (isHeroBox ? mediumSize : smallSize)
+              : isHeroBox
+              ? mediumSize
+              : smallSize;
+
+            return (
+              <div
+                key={ad ? ad.id : `classified-slot-${idx}`}
+                className={isHeroBox ? 'sm:col-span-2' : 'col-span-1'}
+              >
+                <AdSlotCard
+                  ad={ad}
+                  sizeConfig={slotSize}
+                  onPublishHere={(sizeId) => onPublishHere(sizeId)}
+                  onSelectAd={onSelectAd}
+                />
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* AUTOS — 3 posições na capa */}
+      <section className="border-b-2 border-[#0f2342] pb-8">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-[#0f2342]/25 pb-2">
+          <div className="flex items-center gap-2">
+            <Car className="h-4 w-4 text-amber-800" />
+            <h3 className="font-newspaper-title text-xl font-bold uppercase tracking-wide text-[#0f2342]">
+              Autos & Motos
+            </h3>
+            <span className="rounded bg-[#0f2342]/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#0f2342]">
+              3 posições na capa
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => onSelectSection('Autos')}
+            className="text-xs font-bold uppercase tracking-wider text-amber-800 hover:underline"
+          >
+            Explorar Autos →
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+          {[0, 1, 2].map((idx) => {
+            const ad = autoAds[idx];
+            return (
+              <AdSlotCard
+                key={ad ? ad.id : `auto-slot-${idx}`}
+                ad={ad}
+                sizeConfig={ad ? sizeMap.get(ad.sizeId) || smallSize : smallSize}
+                onPublishHere={(sizeId) => onPublishHere(sizeId)}
+                onSelectAd={onSelectAd}
+              />
+            );
+          })}
+        </div>
+      </section>
+
+      {/* IMÓVEIS + GUIA COMERCIAL */}
+      <section className="grid gap-6 md:grid-cols-2">
+        <div className="border border-[#0f2342]/25 bg-white/75 p-5">
+          <div className="flex items-center justify-between gap-2 border-b border-[#0f2342]/15 pb-2">
+            <div className="flex items-center gap-2">
+              <Home className="h-4 w-4 text-amber-800" />
+              <h3 className="font-newspaper-title text-lg font-bold uppercase tracking-wide text-[#0f2342]">
+                Imóveis no Ipiranga
+              </h3>
+            </div>
+            <button
+              type="button"
+              onClick={() => onSelectSection('Imóveis')}
+              className="text-xs font-bold uppercase tracking-wider text-amber-800 hover:underline"
+            >
+              Ver área →
+            </button>
+          </div>
+          <p className="font-newspaper-body mt-2.5 text-sm text-[#1e3a5f]">
+            Compra, venda e locação de casas, apartamentos e salas comerciais na região.
+          </p>
+          <button
+            type="button"
+            onClick={() => onPublishHere(mediumSize.id)}
+            className="mt-4 inline-flex min-h-[40px] items-center gap-1.5 bg-[#0f2342] px-4 py-2 text-xs font-bold uppercase tracking-wider text-[#fdfbf3] transition hover:bg-amber-700"
+          >
+            <PlusCircle className="h-3.5 w-3.5" />
+            Anunciar Imóvel
+          </button>
+        </div>
+
+        <div className="border border-[#0f2342]/25 bg-white/75 p-5">
+          <div className="flex items-center justify-between gap-2 border-b border-[#0f2342]/15 pb-2">
+            <div className="flex items-center gap-2">
+              <Building2 className="h-4 w-4 text-amber-800" />
+              <h3 className="font-newspaper-title text-lg font-bold uppercase tracking-wide text-[#0f2342]">
+                Guia Comercial
+              </h3>
+            </div>
+            <button
+              type="button"
+              onClick={() => onSelectSection('Guia Comercial')}
+              className="text-xs font-bold uppercase tracking-wider text-amber-800 hover:underline"
+            >
+              Ver guia →
+            </button>
+          </div>
+          <p className="font-newspaper-body mt-2.5 text-sm text-[#1e3a5f]">
+            Empresas, comércios e prestadores de serviços recomendados no Ipiranga.
+          </p>
+          <button
+            type="button"
+            onClick={() => onPublishHere(smallSize.id)}
+            className="mt-4 inline-flex min-h-[40px] items-center gap-1.5 bg-[#0f2342] px-4 py-2 text-xs font-bold uppercase tracking-wider text-[#fdfbf3] transition hover:bg-amber-700"
+          >
+            <PlusCircle className="h-3.5 w-3.5" />
+            Cadastrar Empresa
+          </button>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+interface SectionLandingProps {
+  section: Exclude<PortalSection, 'Capa' | 'Notícias'>;
+  ads: Ad[];
+  sizeMap: Map<string, AdSizeConfig>;
+  smallSize: AdSizeConfig;
+  mediumSize: AdSizeConfig;
+  onPublishHere: (sizeId?: string) => void;
+  onSelectAd?: (ad: Ad) => void;
+  onBackToCover: () => void;
+}
+
+const SECTION_DESCRIPTIONS: Record<
+  Exclude<PortalSection, 'Capa' | 'Notícias'>,
+  { title: string; subtitle: string; ctaLabel: string }
+> = {
+  Classificados: {
+    title: 'Classificados Gerais',
+    subtitle:
+      'Produtos, serviços, oportunidades e avisos locais em formato inspirado nos jornais impressos.',
+    ctaLabel: 'Publicar Classificado',
+  },
+  Autos: {
+    title: 'Autos & Motos',
+    subtitle:
+      'Carros e motos anunciados na região do Ipiranga com filtros dedicados e contato direto.',
+    ctaLabel: 'Anunciar Veículo',
+  },
+  Imóveis: {
+    title: 'Imóveis',
+    subtitle:
+      'Compra, venda e locação de imóveis residenciais e comerciais no Ipiranga e arredores.',
+    ctaLabel: 'Anunciar Imóvel',
+  },
+  'Guia Comercial': {
+    title: 'Guia Comercial do Ipiranga',
+    subtitle:
+      'Encontre comércios, clínicas, oficinas, restaurantes e prestadores de serviço do bairro.',
+    ctaLabel: 'Cadastrar Empresa',
+  },
+};
+
+export function SectionLanding({
+  section,
+  ads,
+  sizeMap,
+  smallSize,
+  mediumSize,
+  onPublishHere,
+  onSelectAd,
+  onBackToCover,
+}: SectionLandingProps) {
+  const meta = SECTION_DESCRIPTIONS[section];
+
+  return (
+    <section className="py-6">
+      <div className="mb-6 flex flex-wrap items-start justify-between gap-4 border-b-2 border-[#0f2342] pb-4">
+        <div>
+          <button
+            type="button"
+            onClick={onBackToCover}
+            className="mb-2 inline-flex items-center gap-1 text-xs font-bold uppercase tracking-wider text-amber-800 hover:underline"
+          >
+            <Newspaper className="h-3.5 w-3.5" />← Voltar para a Capa
+          </button>
+          <h2 className="font-newspaper-title text-2xl font-extrabold text-[#0f2342] sm:text-3xl">
+            {meta.title}
+          </h2>
+          <p className="font-newspaper-body mt-1 text-sm text-[#1e3a5f]">
+            {meta.subtitle}
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => onPublishHere(mediumSize.id)}
+          className="inline-flex min-h-[42px] items-center gap-1.5 bg-amber-700 px-4 py-2 text-xs font-bold uppercase tracking-wider text-white shadow-sm transition hover:bg-amber-800"
+        >
+          <PlusCircle className="h-4 w-4" />
+          {meta.ctaLabel}
+        </button>
+      </div>
+
+      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+        {ads.map((ad) => (
+          <AdSlotCard
+            key={ad.id}
+            ad={ad}
+            sizeConfig={sizeMap.get(ad.sizeId) || smallSize}
+            onPublishHere={(sizeId) => onPublishHere(sizeId)}
+            onSelectAd={onSelectAd}
+          />
+        ))}
+        <AdSlotCard
+          sizeConfig={mediumSize}
+          onPublishHere={(sizeId) => onPublishHere(sizeId)}
+        />
+        <AdSlotCard
+          sizeConfig={smallSize}
+          onPublishHere={(sizeId) => onPublishHere(sizeId)}
+        />
+      </div>
+    </section>
+  );
+}

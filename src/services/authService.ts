@@ -1,0 +1,62 @@
+import { GoogleAuthProvider, signInWithPopup, signOut, type User } from 'firebase/auth';
+import { doc, getDoc, setDoc } from 'firebase/firestore';
+import { auth, db, isFirebaseConfigured } from '../lib/firebase';
+import type { UserProfile } from '../types/newspaper';
+import { normalizeCpf } from '../utils/cpfAndSlug';
+
+const LS_PROFILE_KEY = 'jornal_user_profile_v1';
+
+export async function signInWithGoogle(): Promise<User | null> {
+  if (!isFirebaseConfigured || !auth) {
+    throw new Error('Firebase Auth não configurado neste ambiente.');
+  }
+  const provider = new GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: 'select_account' });
+  const result = await signInWithPopup(auth, provider);
+  return result.user;
+}
+
+export async function signOutUser(): Promise<void> {
+  if (!isFirebaseConfigured || !auth) return;
+  await signOut(auth);
+}
+
+export async function getUserProfile(uid: string): Promise<UserProfile | null> {
+  if (!isFirebaseConfigured || !db) {
+    try {
+      const raw = localStorage.getItem(LS_PROFILE_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw) as UserProfile;
+      return parsed.uid === uid ? parsed : null;
+    } catch {
+      return null;
+    }
+  }
+
+  const snap = await getDoc(doc(db, 'users', uid));
+  if (!snap.exists()) return null;
+  return snap.data() as UserProfile;
+}
+
+export async function saveUserProfileCpf(
+  user: Pick<User, 'uid' | 'email' | 'displayName' | 'photoURL'>,
+  rawCpf: string
+): Promise<UserProfile> {
+  const cpf = normalizeCpf(rawCpf);
+  const profile: UserProfile = {
+    uid: user.uid,
+    email: user.email || '',
+    displayName: user.displayName || 'Anunciante',
+    photoURL: user.photoURL || undefined,
+    cpf,
+    createdAt: new Date().toISOString(),
+  };
+
+  if (!isFirebaseConfigured || !db) {
+    localStorage.setItem(LS_PROFILE_KEY, JSON.stringify(profile));
+    return profile;
+  }
+
+  await setDoc(doc(db, 'users', user.uid), profile, { merge: true });
+  return profile;
+}

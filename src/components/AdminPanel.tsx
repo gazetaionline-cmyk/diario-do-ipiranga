@@ -1,0 +1,952 @@
+import {
+  signInWithEmailAndPassword,
+  signOut,
+  type User,
+} from 'firebase/auth';
+import {
+  Check,
+  EyeOff,
+  FileText,
+  Loader2,
+  LogOut,
+  Megaphone,
+  PauseCircle,
+  PlayCircle,
+  Plus,
+  RefreshCw,
+  Rss,
+  Settings,
+  Sparkles,
+  Trash2,
+} from 'lucide-react';
+import { useState } from 'react';
+import { auth, isFirebaseConfigured } from '../lib/firebase';
+import {
+  fetchTrendingRegionalNews,
+  rewriteNewsWithGemini,
+  type TrendingNewsItem,
+} from '../services/newsAutomationService';
+import {
+  deleteAd,
+  deleteArticle,
+  saveArticle,
+  saveSettings,
+  updateAdStatus,
+} from '../services/newspaperService';
+import type { Ad, Article, NewspaperSettings } from '../types/newspaper';
+
+interface AdminPanelProps {
+  user: User | null;
+  settings: NewspaperSettings;
+  articles: Article[];
+  ads: Ad[];
+  onRefresh: () => Promise<void>;
+}
+
+type AdminTab = 'articles' | 'feed' | 'ads' | 'settings';
+
+const LS_GEMINI_KEY = 'jornal_admin_gemini_key';
+
+export function AdminPanel({
+  user,
+  settings,
+  articles,
+  ads,
+  onRefresh,
+}: AdminPanelProps) {
+  const [tab, setTab] = useState<AdminTab>('articles');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [authError, setAuthError] = useState('');
+  const [feedback, setFeedback] = useState('');
+
+  // Form de nova matéria
+  const [editingId, setEditingId] = useState<string | undefined>(undefined);
+  const [artTitle, setArtTitle] = useState('');
+  const [artSubtitle, setArtSubtitle] = useState('');
+  const [artCategory, setArtCategory] = useState(
+    settings.categories[0] || 'Cidade'
+  );
+  const [artAuthor, setArtAuthor] = useState('Redação');
+  const [artImageUrl, setArtImageUrl] = useState('');
+  const [artContent, setArtContent] = useState('');
+  const [artFeatured, setArtFeatured] = useState(false);
+
+  // Form de configurações dinâmicas
+  const [draftSettings, setDraftSettings] =
+    useState<NewspaperSettings>(settings);
+  const [categoriesText, setCategoriesText] = useState(
+    settings.categories.join(', ')
+  );
+  const [forbiddenText, setForbiddenText] = useState(
+    settings.forbiddenWords.join(', ')
+  );
+
+  // Feed automático regional
+  const [feedTopics, setFeedTopics] = useState(
+    'Ipiranga São Paulo, Zona Sul São Paulo, São Paulo cidade'
+  );
+  const [geminiKey, setGeminiKey] = useState(
+    () => localStorage.getItem(LS_GEMINI_KEY) || ''
+  );
+  const [trendingItems, setTrendingItems] = useState<TrendingNewsItem[]>([]);
+  const [loadingFeed, setLoadingFeed] = useState(false);
+  const [importingLink, setImportingLink] = useState<string | null>(null);
+
+  const showMessage = (msg: string) => {
+    setFeedback(msg);
+    setTimeout(() => setFeedback(''), 3500);
+  };
+
+  if (isFirebaseConfigured && !user && auth) {
+    const handleLogin = async (e: React.FormEvent) => {
+      e.preventDefault();
+      setAuthError('');
+      try {
+        await signInWithEmailAndPassword(auth!, email, password);
+      } catch {
+        setAuthError('E-mail ou senha inválidos no Firebase Auth.');
+      }
+    };
+
+    return (
+      <div className="mx-auto my-10 max-w-md border-2 border-stone-900 bg-[#fbf8f1] p-6 shadow-md">
+        <h2 className="font-newspaper-title text-2xl font-bold text-stone-900">
+          Acesso Administrativo
+        </h2>
+        <p className="mt-1 text-xs text-stone-600">
+          Entre com sua conta configurada no Firebase Authentication.
+        </p>
+        {authError && (
+          <div className="mt-3 border border-red-300 bg-red-50 p-2 text-xs text-red-800">
+            {authError}
+          </div>
+        )}
+        <form onSubmit={handleLogin} className="mt-4 space-y-3">
+          <div>
+            <label className="block text-xs font-bold uppercase text-stone-700">
+              E-mail
+            </label>
+            <input
+              type="email"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              className="mt-1 w-full border border-stone-400 bg-white px-3 py-2 text-sm"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-bold uppercase text-stone-700">
+              Senha
+            </label>
+            <input
+              type="password"
+              required
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              className="mt-1 w-full border border-stone-400 bg-white px-3 py-2 text-sm"
+            />
+          </div>
+          <button
+            type="submit"
+            className="w-full bg-stone-900 py-2.5 text-xs font-bold uppercase tracking-wider text-white hover:bg-amber-700"
+          >
+            Entrar no Painel
+          </button>
+        </form>
+      </div>
+    );
+  }
+
+  const resetArticleForm = () => {
+    setEditingId(undefined);
+    setArtTitle('');
+    setArtSubtitle('');
+    setArtCategory(settings.categories[0] || 'Cidade');
+    setArtAuthor('Redação');
+    setArtImageUrl('');
+    setArtContent('');
+    setArtFeatured(false);
+  };
+
+  const handleSaveArticle = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await saveArticle({
+      id: editingId,
+      title: artTitle.trim(),
+      subtitle: artSubtitle.trim(),
+      category: artCategory,
+      author: artAuthor.trim() || 'Redação',
+      imageUrl: artImageUrl.trim(),
+      content: artContent.trim(),
+      featured: artFeatured,
+      publishedAt: new Date().toISOString(),
+      status: 'published',
+    });
+    resetArticleForm();
+    await onRefresh();
+    showMessage('Matéria salva e publicada no jornal!');
+  };
+
+  const handleEditArticle = (art: Article) => {
+    setEditingId(art.id);
+    setArtTitle(art.title);
+    setArtSubtitle(art.subtitle);
+    setArtCategory(art.category);
+    setArtAuthor(art.author);
+    setArtImageUrl(art.imageUrl);
+    setArtContent(art.content);
+    setArtFeatured(art.featured);
+  };
+
+  const handleDeleteArticle = async (id: string) => {
+    await deleteArticle(id);
+    await onRefresh();
+    showMessage('Matéria removida.');
+  };
+
+  const handleToggleArticleStatus = async (art: Article) => {
+    const nextStatus = art.status === 'published' ? 'draft' : 'published';
+    await saveArticle({ ...art, status: nextStatus });
+    await onRefresh();
+    showMessage(
+      nextStatus === 'published'
+        ? 'Matéria publicada na capa!'
+        : 'Matéria movida para rascunho (oculta).'
+    );
+  };
+
+  const handleFetchTrending = async () => {
+    setLoadingFeed(true);
+    try {
+      const queries = feedTopics
+        .split(',')
+        .map((q) => q.trim())
+        .filter(Boolean);
+      const items = await fetchTrendingRegionalNews(queries);
+      setTrendingItems(items);
+      showMessage(`${items.length} notícias regionais em alta encontradas.`);
+    } finally {
+      setLoadingFeed(false);
+    }
+  };
+
+  const handleImportTrending = async (
+    item: TrendingNewsItem,
+    publishNow: boolean
+  ) => {
+    setImportingLink(item.link);
+    try {
+      if (geminiKey.trim()) {
+        localStorage.setItem(LS_GEMINI_KEY, geminiKey.trim());
+      }
+      const rewritten = await rewriteNewsWithGemini(
+        item,
+        settings.categories,
+        geminiKey
+      );
+      await saveArticle({
+        ...rewritten,
+        status: publishNow ? 'published' : 'draft',
+      });
+      await onRefresh();
+      showMessage(
+        publishNow
+          ? 'Notícia reescrita e publicada no jornal!'
+          : 'Notícia importada como rascunho para edição.'
+      );
+    } finally {
+      setImportingLink(null);
+    }
+  };
+
+  const handleToggleAd = async (ad: Ad) => {
+    const nextStatus = ad.status === 'active' ? 'paused' : 'active';
+    await updateAdStatus(ad.id, nextStatus);
+    await onRefresh();
+    showMessage(
+      nextStatus === 'active' ? 'Anúncio reativado.' : 'Anúncio pausado.'
+    );
+  };
+
+  const handleDeleteAd = async (id: string) => {
+    await deleteAd(id);
+    await onRefresh();
+    showMessage('Anúncio excluído.');
+  };
+
+  const handleSaveSettings = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const updated: NewspaperSettings = {
+      ...draftSettings,
+      categories: categoriesText
+        .split(',')
+        .map((c) => c.trim())
+        .filter(Boolean),
+      forbiddenWords: forbiddenText
+        .split(',')
+        .map((w) => w.trim())
+        .filter(Boolean),
+    };
+    await saveSettings(updated);
+    await onRefresh();
+    showMessage('Configurações dinâmicas atualizadas!');
+  };
+
+  return (
+    <section className="mx-auto max-w-6xl px-4 py-6">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b-2 border-stone-900 pb-4">
+        <div>
+          <h2 className="font-newspaper-title text-2xl font-extrabold text-stone-900">
+            Painel Editorial & Configurações
+          </h2>
+          <p className="text-xs text-stone-600">
+            Gerencie matérias, modere anúncios e ajuste valores/formatos dinamicamente.
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2">
+          {isFirebaseConfigured && user && auth && (
+            <button
+              type="button"
+              onClick={() => signOut(auth!)}
+              className="inline-flex items-center gap-1 border border-stone-400 px-3 py-1.5 text-xs font-semibold text-stone-700 hover:border-stone-900"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              Sair
+            </button>
+          )}
+        </div>
+      </div>
+
+      {feedback && (
+        <div className="mt-4 flex items-center gap-2 border border-emerald-300 bg-emerald-50 p-3 text-xs font-bold text-emerald-800">
+          <Check className="h-4 w-4" />
+          {feedback}
+        </div>
+      )}
+
+      {/* Abas */}
+      <div className="mt-4 flex flex-wrap gap-2 border-b border-stone-300 pb-3">
+        <button
+          type="button"
+          onClick={() => setTab('articles')}
+          className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold uppercase tracking-wider ${
+            tab === 'articles'
+              ? 'bg-stone-900 text-white'
+              : 'border border-stone-300 bg-white text-stone-700'
+          }`}
+        >
+          <FileText className="h-3.5 w-3.5" />
+          Matérias ({articles.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setTab('feed')}
+          className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold uppercase tracking-wider ${
+            tab === 'feed'
+              ? 'bg-stone-900 text-white'
+              : 'border border-stone-300 bg-white text-stone-700'
+          }`}
+        >
+          <Rss className="h-3.5 w-3.5" />
+          Feed Automático
+        </button>
+        <button
+          type="button"
+          onClick={() => setTab('ads')}
+          className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold uppercase tracking-wider ${
+            tab === 'ads'
+              ? 'bg-stone-900 text-white'
+              : 'border border-stone-300 bg-white text-stone-700'
+          }`}
+        >
+          <Megaphone className="h-3.5 w-3.5" />
+          Anúncios ({ads.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setTab('settings')}
+          className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold uppercase tracking-wider ${
+            tab === 'settings'
+              ? 'bg-stone-900 text-white'
+              : 'border border-stone-300 bg-white text-stone-700'
+          }`}
+        >
+          <Settings className="h-3.5 w-3.5" />
+          Configurações Dinâmicas
+        </button>
+      </div>
+
+      {/* ABA MATÉRIAS */}
+      {tab === 'articles' && (
+        <div className="mt-6 grid gap-6 lg:grid-cols-5">
+          <form
+            onSubmit={handleSaveArticle}
+            className="space-y-3 border border-stone-300 bg-[#fbf8f1] p-4 lg:col-span-2"
+          >
+            <h3 className="font-newspaper-title text-lg font-bold text-stone-900">
+              {editingId ? 'Editar Matéria' : 'Nova Matéria'}
+            </h3>
+            <input
+              type="text"
+              required
+              value={artTitle}
+              onChange={(e) => setArtTitle(e.target.value)}
+              placeholder="Manchete / Título"
+              className="w-full border border-stone-400 bg-white px-3 py-2 text-sm"
+            />
+            <input
+              type="text"
+              required
+              value={artSubtitle}
+              onChange={(e) => setArtSubtitle(e.target.value)}
+              placeholder="Linha fina / Subtítulo"
+              className="w-full border border-stone-400 bg-white px-3 py-2 text-sm"
+            />
+            <div className="grid grid-cols-2 gap-2">
+              <select
+                value={artCategory}
+                onChange={(e) => setArtCategory(e.target.value)}
+                className="border border-stone-400 bg-white px-3 py-2 text-sm"
+              >
+                {settings.categories.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
+              <input
+                type="text"
+                value={artAuthor}
+                onChange={(e) => setArtAuthor(e.target.value)}
+                placeholder="Autor"
+                className="border border-stone-400 bg-white px-3 py-2 text-sm"
+              />
+            </div>
+            <input
+              type="url"
+              value={artImageUrl}
+              onChange={(e) => setArtImageUrl(e.target.value)}
+              placeholder="URL da imagem (opcional)"
+              className="w-full border border-stone-400 bg-white px-3 py-2 text-sm"
+            />
+            <textarea
+              rows={5}
+              required
+              value={artContent}
+              onChange={(e) => setArtContent(e.target.value)}
+              placeholder="Corpo da matéria..."
+              className="w-full border border-stone-400 bg-white px-3 py-2 text-sm"
+            />
+            <label className="flex items-center gap-2 text-xs font-semibold text-stone-700">
+              <input
+                type="checkbox"
+                checked={artFeatured}
+                onChange={(e) => setArtFeatured(e.target.checked)}
+              />
+              Definir como Manchete Principal de Capa
+            </label>
+            <div className="flex gap-2">
+              <button
+                type="submit"
+                className="inline-flex flex-1 items-center justify-center gap-1 bg-stone-900 py-2 text-xs font-bold uppercase text-white hover:bg-amber-700"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                {editingId ? 'Atualizar' : 'Publicar Matéria'}
+              </button>
+              {editingId && (
+                <button
+                  type="button"
+                  onClick={resetArticleForm}
+                  className="border border-stone-400 px-3 py-2 text-xs font-bold uppercase text-stone-700"
+                >
+                  Cancelar
+                </button>
+              )}
+            </div>
+          </form>
+
+          <div className="space-y-3 lg:col-span-3">
+            {articles.map((art) => (
+              <div
+                key={art.id}
+                className="flex items-start justify-between gap-3 border border-stone-300 bg-white p-3.5"
+              >
+                <div>
+                  <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold uppercase text-amber-800">
+                    <span>{art.category}</span>
+                    {art.featured && (
+                      <span className="bg-amber-100 px-1.5 py-0.5 text-[10px]">
+                        Capa
+                      </span>
+                    )}
+                    {art.isAutoGenerated && (
+                      <span className="bg-blue-100 px-1.5 py-0.5 text-[10px] text-blue-900">
+                        Automática{art.sourceName ? ` • ${art.sourceName}` : ''}
+                      </span>
+                    )}
+                    {art.status === 'draft' && (
+                      <span className="bg-stone-200 px-1.5 py-0.5 text-[10px] text-stone-700">
+                        Rascunho (Oculta)
+                      </span>
+                    )}
+                  </div>
+                  <h4 className="font-newspaper-title mt-0.5 text-base font-bold text-stone-900">
+                    {art.title}
+                  </h4>
+                  <p className="text-xs text-stone-500">Por {art.author}</p>
+                </div>
+                <div className="flex shrink-0 flex-wrap gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => handleToggleArticleStatus(art)}
+                    className="inline-flex items-center gap-1 border border-stone-300 px-2 py-1 text-xs font-semibold hover:border-stone-900"
+                    title={
+                      art.status === 'published'
+                        ? 'Ocultar / mover para rascunho'
+                        : 'Publicar matéria'
+                    }
+                  >
+                    {art.status === 'published' ? (
+                      <>
+                        <EyeOff className="h-3.5 w-3.5" /> Ocultar
+                      </>
+                    ) : (
+                      <>
+                        <PlayCircle className="h-3.5 w-3.5 text-emerald-700" /> Publicar
+                      </>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleEditArticle(art)}
+                    className="border border-stone-300 px-2.5 py-1 text-xs font-semibold hover:border-stone-900"
+                  >
+                    Editar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteArticle(art.id)}
+                    className="border border-red-200 p-1.5 text-red-700 hover:bg-red-50"
+                    title="Excluir matéria"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* ABA FEED AUTOMÁTICO */}
+      {tab === 'feed' && (
+        <div className="mt-6 space-y-5">
+          <div className="border border-stone-300 bg-[#fbf8f1] p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="font-newspaper-title text-lg font-bold text-stone-900">
+                  Feed Regional em Alta + Reescrita com IA
+                </h3>
+                <p className="text-xs text-stone-600">
+                  Busque o que está em alta no Google News (Ipiranga / SP) para
+                  publicar na hora, ou ative o robô automático no GitHub Actions.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={loadingFeed}
+                onClick={handleFetchTrending}
+                className="inline-flex min-h-[40px] items-center gap-1.5 bg-stone-900 px-4 py-2 text-xs font-bold uppercase tracking-wider text-white hover:bg-amber-700 disabled:opacity-60"
+              >
+                {loadingFeed ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <RefreshCw className="h-4 w-4" />
+                )}
+                Buscar em alta agora
+              </button>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label className="block text-[11px] font-bold uppercase text-stone-700">
+                  Tópicos de busca (separados por vírgula)
+                </label>
+                <input
+                  type="text"
+                  value={feedTopics}
+                  onChange={(e) => setFeedTopics(e.target.value)}
+                  className="mt-1 w-full border border-stone-400 bg-white px-3 py-2 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold uppercase text-stone-700">
+                  Chave Gemini API (opcional para reescrita IA)
+                </label>
+                <input
+                  type="password"
+                  value={geminiKey}
+                  onChange={(e) => setGeminiKey(e.target.value)}
+                  placeholder="AIza... (salva apenas no seu navegador)"
+                  className="mt-1 w-full border border-stone-400 bg-white px-3 py-2 text-sm"
+                />
+              </div>
+            </div>
+          </div>
+
+          {trendingItems.length === 0 ? (
+            <div className="border border-dashed border-stone-400 bg-white/70 p-6 text-center text-sm text-stone-600">
+              Clique em <strong>Buscar em alta agora</strong> para listar as notícias regionais do momento.
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {trendingItems.map((item) => {
+                const alreadyImported = articles.some(
+                  (a) => a.sourceUrl === item.link || a.title === item.title
+                );
+                const busy = importingLink === item.link;
+
+                return (
+                  <div
+                    key={item.link}
+                    className="flex flex-col justify-between gap-3 border border-stone-300 bg-white p-4 sm:flex-row sm:items-center"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2 text-[10px] font-bold uppercase tracking-wider text-amber-800">
+                        <span>{item.topic}</span>
+                        <span>•</span>
+                        <span>{item.sourceName}</span>
+                        {alreadyImported && (
+                          <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-emerald-800">
+                            Já importada
+                          </span>
+                        )}
+                      </div>
+                      <h4 className="font-newspaper-title mt-1 text-base font-bold text-stone-900">
+                        {item.title}
+                      </h4>
+                      {item.description && (
+                        <p className="mt-1 line-clamp-2 text-xs text-stone-600">
+                          {item.description}
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="flex shrink-0 flex-wrap gap-2">
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => handleImportTrending(item, true)}
+                        className="inline-flex min-h-[38px] items-center gap-1.5 bg-amber-700 px-3 py-1.5 text-xs font-bold uppercase text-white hover:bg-amber-800 disabled:opacity-60"
+                      >
+                        {busy ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <Sparkles className="h-3.5 w-3.5" />
+                        )}
+                        {geminiKey.trim() ? 'Reescrever & Publicar' : 'Publicar'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => handleImportTrending(item, false)}
+                        className="inline-flex min-h-[38px] items-center gap-1 border border-stone-400 px-3 py-1.5 text-xs font-semibold text-stone-800 hover:border-stone-900 disabled:opacity-60"
+                      >
+                        Rascunho
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ABA ANÚNCIOS */}
+      {tab === 'ads' && (
+        <div className="mt-6 space-y-3">
+          {ads.length === 0 ? (
+            <p className="text-sm text-stone-600">Nenhum anúncio cadastrado ainda.</p>
+          ) : (
+            ads.map((ad) => (
+              <div
+                key={ad.id}
+                className="flex flex-wrap items-center justify-between gap-4 border border-stone-300 bg-white p-4"
+              >
+                <div className="flex items-center gap-3">
+                  <img
+                    src={ad.imageUrl}
+                    alt={ad.title}
+                    className="h-16 w-24 border border-stone-300 object-cover"
+                  />
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={`px-2 py-0.5 text-[10px] font-bold uppercase ${
+                          ad.status === 'active'
+                            ? 'bg-emerald-100 text-emerald-800'
+                            : ad.status === 'paused'
+                              ? 'bg-amber-100 text-amber-800'
+                              : 'bg-stone-200 text-stone-700'
+                        }`}
+                      >
+                        {ad.status === 'active'
+                          ? 'Ativo'
+                          : ad.status === 'paused'
+                            ? 'Pausado'
+                            : 'Expirado'}
+                      </span>
+                      <span className="text-xs font-semibold text-stone-500">
+                        {ad.advertiserName} • {ad.days} dias • R${' '}
+                        {ad.pricePaid.toFixed(2).replace('.', ',')}
+                      </span>
+                    </div>
+                    <h4 className="font-newspaper-title mt-1 text-base font-bold text-stone-900">
+                      {ad.title}
+                    </h4>
+                    <p className="text-xs text-stone-500">
+                      Expira em:{' '}
+                      {new Date(ad.expiresAt).toLocaleDateString('pt-BR')}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  {ad.status !== 'expired' && (
+                    <button
+                      type="button"
+                      onClick={() => handleToggleAd(ad)}
+                      className="inline-flex items-center gap-1 border border-stone-300 px-3 py-1.5 text-xs font-semibold hover:border-stone-900"
+                    >
+                      {ad.status === 'active' ? (
+                        <>
+                          <PauseCircle className="h-3.5 w-3.5 text-amber-700" />
+                          Pausar
+                        </>
+                      ) : (
+                        <>
+                          <PlayCircle className="h-3.5 w-3.5 text-emerald-700" />
+                          Ativar
+                        </>
+                      )}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteAd(ad.id)}
+                    className="inline-flex items-center gap-1 border border-red-200 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    Excluir
+                  </button>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+      )}
+
+      {/* ABA CONFIGURAÇÕES DINÂMICAS */}
+      {tab === 'settings' && (
+        <form onSubmit={handleSaveSettings} className="mt-6 space-y-6">
+          <div className="grid gap-4 border border-stone-300 bg-[#fbf8f1] p-4 sm:grid-cols-2">
+            <h3 className="font-newspaper-title text-lg font-bold text-stone-900 sm:col-span-2">
+              Identidade do Jornal
+            </h3>
+            <div>
+              <label className="block text-xs font-bold uppercase text-stone-700">
+                Nome do Jornal
+              </label>
+              <input
+                type="text"
+                value={draftSettings.title}
+                onChange={(e) =>
+                  setDraftSettings({ ...draftSettings, title: e.target.value })
+                }
+                className="mt-1 w-full border border-stone-400 bg-white px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold uppercase text-stone-700">
+                Edição
+              </label>
+              <input
+                type="text"
+                value={draftSettings.editionLabel}
+                onChange={(e) =>
+                  setDraftSettings({
+                    ...draftSettings,
+                    editionLabel: e.target.value,
+                  })
+                }
+                className="mt-1 w-full border border-stone-400 bg-white px-3 py-2 text-sm"
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="block text-xs font-bold uppercase text-stone-700">
+                Subtítulo / Slogan
+              </label>
+              <input
+                type="text"
+                value={draftSettings.subtitle}
+                onChange={(e) =>
+                  setDraftSettings({
+                    ...draftSettings,
+                    subtitle: e.target.value,
+                  })
+                }
+                className="mt-1 w-full border border-stone-400 bg-white px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold uppercase text-stone-700">
+                Editorias / Categorias (separadas por vírgula)
+              </label>
+              <input
+                type="text"
+                value={categoriesText}
+                onChange={(e) => setCategoriesText(e.target.value)}
+                className="mt-1 w-full border border-stone-400 bg-white px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold uppercase text-stone-700">
+                Palavras bloqueadas na moderação (vírgula)
+              </label>
+              <input
+                type="text"
+                value={forbiddenText}
+                onChange={(e) => setForbiddenText(e.target.value)}
+                className="mt-1 w-full border border-stone-400 bg-white px-3 py-2 text-sm"
+              />
+            </div>
+          </div>
+
+          <div className="border border-stone-300 bg-[#fbf8f1] p-4">
+            <h3 className="font-newspaper-title text-lg font-bold text-stone-900">
+              Tamanhos e Preços Base dos Anúncios
+            </h3>
+            <div className="mt-3 grid gap-3 md:grid-cols-3">
+              {draftSettings.adSizes.map((sz, idx) => (
+                <div key={sz.id} className="space-y-2 border border-stone-300 bg-white p-3">
+                  <input
+                    type="text"
+                    value={sz.name}
+                    onChange={(e) => {
+                      const next = [...draftSettings.adSizes];
+                      next[idx] = { ...sz, name: e.target.value };
+                      setDraftSettings({ ...draftSettings, adSizes: next });
+                    }}
+                    className="w-full border border-stone-300 px-2 py-1 text-xs font-bold"
+                  />
+                  <div className="grid grid-cols-2 gap-2 text-xs">
+                    <label>
+                      Preço Base (R$)
+                      <input
+                        type="number"
+                        step="0.1"
+                        value={sz.basePrice}
+                        onChange={(e) => {
+                          const next = [...draftSettings.adSizes];
+                          next[idx] = {
+                            ...sz,
+                            basePrice: Number(e.target.value),
+                          };
+                          setDraftSettings({ ...draftSettings, adSizes: next });
+                        }}
+                        className="mt-0.5 w-full border border-stone-300 px-2 py-1"
+                      />
+                    </label>
+                    <label>
+                      Máx. Caracteres
+                      <input
+                        type="number"
+                        value={sz.maxBodyChars}
+                        onChange={(e) => {
+                          const next = [...draftSettings.adSizes];
+                          next[idx] = {
+                            ...sz,
+                            maxBodyChars: Number(e.target.value),
+                          };
+                          setDraftSettings({ ...draftSettings, adSizes: next });
+                        }}
+                        className="mt-0.5 w-full border border-stone-300 px-2 py-1"
+                      />
+                    </label>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="border border-stone-300 bg-[#fbf8f1] p-4">
+            <h3 className="font-newspaper-title text-lg font-bold text-stone-900">
+              Períodos e Multiplicadores
+            </h3>
+            <div className="mt-3 grid gap-3 md:grid-cols-3">
+              {draftSettings.adDurations.map((dur, idx) => (
+                <div key={dur.id} className="space-y-2 border border-stone-300 bg-white p-3 text-xs">
+                  <label className="block font-bold">
+                    Rótulo
+                    <input
+                      type="text"
+                      value={dur.label}
+                      onChange={(e) => {
+                        const next = [...draftSettings.adDurations];
+                        next[idx] = { ...dur, label: e.target.value };
+                        setDraftSettings({ ...draftSettings, adDurations: next });
+                      }}
+                      className="mt-0.5 w-full border border-stone-300 px-2 py-1 font-normal"
+                    />
+                  </label>
+                  <div className="grid grid-cols-2 gap-2">
+                    <label>
+                      Dias
+                      <input
+                        type="number"
+                        value={dur.days}
+                        onChange={(e) => {
+                          const next = [...draftSettings.adDurations];
+                          next[idx] = { ...dur, days: Number(e.target.value) };
+                          setDraftSettings({ ...draftSettings, adDurations: next });
+                        }}
+                        className="mt-0.5 w-full border border-stone-300 px-2 py-1"
+                      />
+                    </label>
+                    <label>
+                      Multiplicador
+                      <input
+                        type="number"
+                        step="0.1"
+                        value={dur.multiplier}
+                        onChange={(e) => {
+                          const next = [...draftSettings.adDurations];
+                          next[idx] = {
+                            ...dur,
+                            multiplier: Number(e.target.value),
+                          };
+                          setDraftSettings({ ...draftSettings, adDurations: next });
+                        }}
+                        className="mt-0.5 w-full border border-stone-300 px-2 py-1"
+                      />
+                    </label>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <button
+            type="submit"
+            className="bg-stone-900 px-6 py-2.5 text-xs font-bold uppercase tracking-wider text-white hover:bg-amber-700"
+          >
+            Salvar Configurações Dinâmicas
+          </button>
+        </form>
+      )}
+    </section>
+  );
+}

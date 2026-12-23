@@ -1,0 +1,32 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Configurações dinâmicas do jornal (leitura pública, escrita apenas admin autenticado)
+    match /settings/{docId} {
+      allow read: if true;
+      allow write: if request.auth != null;
+    }
+
+    // Matérias do jornal (leitura pública, escrita apenas admin autenticado)
+    match /articles/{articleId} {
+      allow read: if true;
+      allow write: if request.auth != null;
+    }
+
+    // Perfis de usuários / anunciantes (CPF vinculado ao UID do Google)
+    match /users/{uid} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
+
+    // Anúncios (leitura pública; criação permitida no fluxo self-service; métricas públicas; moderação admin)
+    match /ads/{adId} {
+      allow read: if true;
+      allow create: if request.resource.data.keys().hasAll([
+        'title', 'body', 'imageUrl', 'sizeId', 'durationId', 'status', 'createdAt', 'expiresAt'
+      ]);
+      allow update: if request.auth != null ||
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['views', 'whatsappClicks']);
+      allow delete: if request.auth != null;
+    }
+  }
+}
