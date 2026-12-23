@@ -70,6 +70,21 @@ export async function saveUserProfileCpf(
     Object.entries(profile).filter(([, v]) => v !== undefined)
   ) as UserProfile;
 
+  const cpfRef = doc(db, 'cpf_registry', cpf);
+  const cpfSnap = await getDoc(cpfRef);
+  if (cpfSnap.exists() && cpfSnap.data()?.uid !== user.uid) {
+    throw new Error(
+      'Este CPF já está cadastrado em outra conta Google. Use a conta original ou entre em contato com o suporte.'
+    );
+  }
+
+  if (!cpfSnap.exists()) {
+    await setDoc(cpfRef, {
+      uid: user.uid,
+      createdAt: cleanProfile.createdAt,
+    });
+  }
+
   await setDoc(doc(db, 'users', user.uid), cleanProfile, { merge: true });
   return cleanProfile;
 }

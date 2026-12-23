@@ -27,6 +27,15 @@ service cloud.firestore {
       allow read, write: if isAdmin() || (request.auth != null && request.auth.uid == uid);
     }
 
+    // Índice único de CPF para impedir o mesmo CPF em duas contas Google diferentes
+    match /cpf_registry/{cpf} {
+      allow read: if request.auth != null;
+      allow create: if request.auth != null &&
+        !exists(/databases/$(database)/documents/cpf_registry/$(cpf)) &&
+        request.resource.data.uid == request.auth.uid;
+      allow update, delete: if isAdmin();
+    }
+
     // Métricas públicas da capa (acessos)
     match /stats/{docId} {
       allow read: if true;
