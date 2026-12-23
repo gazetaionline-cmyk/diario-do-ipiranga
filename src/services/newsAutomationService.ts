@@ -16,7 +16,11 @@ const DEFAULT_REGIONAL_TOPICS = [
 ];
 
 function stripHtml(html: string): string {
-  return html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+  return html
+    .replace(/&nbsp;/g, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 export async function fetchTrendingRegionalNews(
