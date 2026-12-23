@@ -106,3 +106,27 @@ export async function setUserBlocked(uid: string, blocked: boolean): Promise<voi
 
   await updateDoc(doc(db, 'users', uid), { blocked });
 }
+
+export async function setUserFreeAdsLimit(
+  uid: string,
+  customFreeAdsLimit: number
+): Promise<void> {
+  if (!isFirebaseConfigured || !db) {
+    try {
+      const raw = localStorage.getItem(LS_PROFILE_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as UserProfile;
+      if (parsed.uid === uid) {
+        localStorage.setItem(
+          LS_PROFILE_KEY,
+          JSON.stringify({ ...parsed, customFreeAdsLimit })
+        );
+      }
+    } catch {
+      // Ignora
+    }
+    return;
+  }
+
+  await updateDoc(doc(db, 'users', uid), { customFreeAdsLimit });
+}

@@ -26,6 +26,7 @@ import { auth, isFirebaseConfigured } from '../lib/firebase';
 import {
   getAllUsers,
   setUserBlocked,
+  setUserFreeAdsLimit,
   signInWithGoogle,
 } from '../services/authService';
 import {
@@ -388,6 +389,20 @@ export function AdminPanel({
     );
     showMessage(
       nextBlocked ? `Usuário ${u.displayName} bloqueado.` : `Usuário ${u.displayName} desbloqueado.`
+    );
+  };
+
+  const handleChangeUserFreeLimit = async (u: UserProfile, delta: number) => {
+    const current = u.customFreeAdsLimit ?? (draftSettings.freeAdsLimitPerCpf ?? 1);
+    const nextLimit = Math.max(0, current + delta);
+    await setUserFreeAdsLimit(u.uid, nextLimit);
+    setUsersList((prev) =>
+      prev.map((item) =>
+        item.uid === u.uid ? { ...item, customFreeAdsLimit: nextLimit } : item
+      )
+    );
+    showMessage(
+      `Limite gratuito de ${u.displayName} ajustado para ${nextLimit} anúncio(s) por CPF.`
     );
   };
 
@@ -960,17 +975,40 @@ export function AdminPanel({
                     </div>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => handleToggleUserBlocked(u)}
-                    className={`border px-3 py-1.5 text-xs font-bold uppercase ${
-                      u.blocked
-                        ? 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
-                        : 'border-red-200 text-red-700 hover:bg-red-50'
-                    }`}
-                  >
-                    {u.blocked ? 'Desbloquear' : 'Bloquear'}
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="inline-flex items-center gap-1 border border-stone-300 bg-[#fdfbf3] px-2 py-1 text-xs">
+                      <span className="text-stone-600">Grátis/CPF:</span>
+                      <button
+                        type="button"
+                        onClick={() => handleChangeUserFreeLimit(u, -1)}
+                        className="px-1.5 font-bold text-[#0f2342] hover:bg-stone-200"
+                      >
+                        −
+                      </button>
+                      <strong className="min-w-[16px] text-center text-[#0f2342]">
+                        {u.customFreeAdsLimit ??
+                          (draftSettings.freeAdsLimitPerCpf ?? 1)}
+                      </strong>
+                      <button
+                        type="button"
+                        onClick={() => handleChangeUserFreeLimit(u, 1)}
+                        className="px-1.5 font-bold text-[#0f2342] hover:bg-stone-200"
+                      >
+                        +
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleToggleUserBlocked(u)}
+                      className={`border px-3 py-1.5 text-xs font-bold uppercase ${
+                        u.blocked
+                          ? 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+                          : 'border-red-200 text-red-700 hover:bg-red-50'
+                      }`}
+                    >
+                      {u.blocked ? 'Desbloquear' : 'Bloquear'}
+                    </button>
+                  </div>
                 </div>
               );
             })
@@ -1050,6 +1088,24 @@ export function AdminPanel({
                 value={forbiddenText}
                 onChange={(e) => setForbiddenText(e.target.value)}
                 className="mt-1 w-full border border-stone-400 bg-white px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold uppercase text-stone-700">
+                Anúncios gratuitos ativos por CPF (padrão global)
+              </label>
+              <input
+                type="number"
+                min={0}
+                max={20}
+                value={draftSettings.freeAdsLimitPerCpf ?? 1}
+                onChange={(e) =>
+                  setDraftSettings({
+                    ...draftSettings,
+                    freeAdsLimitPerCpf: Math.max(0, Number(e.target.value) || 0),
+                  })
+                }
+                className="mt-1 w-32 border border-stone-400 bg-white px-3 py-2 text-sm"
               />
             </div>
           </div>

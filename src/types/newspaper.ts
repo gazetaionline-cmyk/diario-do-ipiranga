@@ -37,6 +37,7 @@ export interface NewspaperSettings {
   adDurations: AdDurationConfig[];
   coupons?: PromoCoupon[];
   regions?: string[];
+  freeAdsLimitPerCpf?: number;
 }
 
 export interface Article {
@@ -75,6 +76,7 @@ export interface UserProfile {
   cpf: string;
   createdAt: string;
   blocked?: boolean;
+  customFreeAdsLimit?: number;
 }
 
 export interface Ad {

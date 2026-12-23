@@ -122,8 +122,13 @@ export function PublishAdModal({
     [existingAds, profile?.cpf]
   );
 
+  const allowedFreeCount =
+    profile?.customFreeAdsLimit ?? (settings.freeAdsLimitPerCpf ?? 1);
+
   const isEligibleForFree =
-    category === 'Classificados' && Boolean(profile?.cpf) && activeFreeCount === 0;
+    category === 'Classificados' &&
+    Boolean(profile?.cpf) &&
+    activeFreeCount < allowedFreeCount;
 
   const appliedCoupon = useMemo(() => {
     const code = couponInput.trim().toUpperCase();
@@ -407,7 +412,8 @@ export function PublishAdModal({
               </div>
               {isEligibleForFree && (
                 <p className="mt-1.5 text-xs font-semibold text-emerald-700">
-                  ✓ Você tem direito a 1 anúncio gratuito ativo em Classificados Gerais pelo seu CPF!
+                  ✓ Você tem direito a {allowedFreeCount - activeFreeCount}{' '}
+                  anúncio(s) gratuito(s) ativo(s) em Classificados Gerais pelo seu CPF!
                 </p>
               )}
             </div>
