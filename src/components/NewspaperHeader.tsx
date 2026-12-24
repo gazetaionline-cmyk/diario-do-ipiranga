@@ -11,6 +11,7 @@ import { useState } from 'react';
 import { SIGNS, useWeatherAndHoroscope } from '../hooks/useWeatherAndHoroscope';
 import type { NewspaperSettings } from '../types/newspaper';
 import type { PortalSection } from './CoverSections';
+import { InstallAppButton } from './InstallAppButton';
 import { IpirangaEmblem } from './IpirangaEmblem';
 import { WeatherIcon } from './WeatherHoroscopeBar';
 
@@ -88,6 +89,7 @@ export function NewspaperHeader({
             </div>
 
             <div className="flex shrink-0 items-center gap-1">
+              <InstallAppButton compact />
               <button
                 type="button"
                 onClick={onOpenAdvertiser}
@@ -215,6 +217,7 @@ export function NewspaperHeader({
 
             <div className="flex items-center gap-2">
               <span className="capitalize">{formattedDate}</span>
+              <InstallAppButton />
               <button
                 type="button"
                 onClick={onOpenAdvertiser}

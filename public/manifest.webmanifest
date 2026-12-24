@@ -1,0 +1,18 @@
+{
+  "name": "Diário do Ipiranga",
+  "short_name": "Diário Ipiranga",
+  "description": "Notícias locais, classificados, imóveis, autos e negócios do Ipiranga.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#fdfbf3",
+  "theme_color": "#0f2342",
+  "lang": "pt-BR",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
