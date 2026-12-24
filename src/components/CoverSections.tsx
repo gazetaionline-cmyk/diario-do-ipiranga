@@ -1,6 +1,6 @@
 import { Building2, Car, Home, Newspaper, PlusCircle, Tag } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import type { Ad, AdSizeConfig } from '../types/newspaper';
+import type { Ad, AdSizeConfig, CoverLimitsConfig } from '../types/newspaper';
 import { AdSlotCard } from './AdSlotCard';
 import {
   INITIAL_FILTERS,
@@ -22,45 +22,53 @@ interface CoverCommercialBlocksProps {
   sizeMap: Map<string, AdSizeConfig>;
   smallSize: AdSizeConfig;
   mediumSize: AdSizeConfig;
+  coverLimits?: CoverLimitsConfig;
   onPublishHere: (sizeId?: string) => void;
   onSelectAd?: (ad: Ad) => void;
   onSelectSection: (section: PortalSection) => void;
 }
 
 /**
- * Blocos comerciais organizados da capa:
- * - 4 posições para Classificados Gerais (layout em quadrados de tamanhos variados)
- * - 3 posições para Autos
- * - Áreas dedicadas para Imóveis e Guia Comercial
+ * Blocos comerciais organizados da capa com quantidades configuráveis no Admin.
  */
 export function CoverCommercialBlocks({
   ads,
   sizeMap,
   smallSize,
   mediumSize,
+  coverLimits,
   onPublishHere,
   onSelectAd,
   onSelectSection,
 }: CoverCommercialBlocksProps) {
+  const classifiedsLimit = coverLimits?.classifiedsCount ?? 4;
+  const autosLimit = coverLimits?.autosCount ?? 3;
+  const imoveisLimit = coverLimits?.imoveisCount ?? 2;
+  const guiaLimit = coverLimits?.guiaCount ?? 2;
+
   const classifiedAds = ads
     .filter((a) => (a.category || 'Classificados') === 'Classificados')
-    .slice(0, 4);
-  const autoAds = ads.filter((a) => a.category === 'Autos').slice(0, 3);
-  const imoveisAds = ads.filter((a) => a.category === 'Imóveis').slice(0, 2);
-  const guiaAds = ads.filter((a) => a.category === 'Guia Comercial').slice(0, 2);
+    .slice(0, classifiedsLimit);
+  const autoAds = ads.filter((a) => a.category === 'Autos').slice(0, autosLimit);
+  const imoveisAds = ads
+    .filter((a) => a.category === 'Imóveis')
+    .slice(0, imoveisLimit);
+  const guiaAds = ads
+    .filter((a) => a.category === 'Guia Comercial')
+    .slice(0, guiaLimit);
 
   return (
-    <div className="space-y-8 py-8">
+    <div className="space-y-5 py-5 sm:space-y-8 sm:py-8">
       {/* CLASSIFICADOS GERAIS — 4 posições em grade de jornal impresso */}
-      <section className="border-b-2 border-[#0f2342] pb-8">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-[#0f2342]/25 pb-2">
+      <section className="border-b-2 border-[#0f2342] pb-5 sm:pb-8">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-[#0f2342]/25 pb-2 sm:mb-4">
           <div className="flex items-center gap-2">
             <Tag className="h-4 w-4 text-amber-800" />
-            <h3 className="font-newspaper-title text-xl font-bold uppercase tracking-wide text-[#0f2342]">
+            <h3 className="font-newspaper-title text-lg font-bold uppercase tracking-wide text-[#0f2342] sm:text-xl">
               Classificados Gerais
             </h3>
-            <span className="rounded bg-[#0f2342]/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#0f2342]">
-              4 posições na capa
+            <span className="hidden rounded bg-[#0f2342]/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#0f2342] sm:inline-block">
+              {classifiedsLimit} posições na capa
             </span>
           </div>
           <button
@@ -73,31 +81,33 @@ export function CoverCommercialBlocks({
         </div>
 
         {/* Layout em quadrados de tamanhos diferentes */}
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {[0, 1, 2, 3].map((idx) => {
-            const ad = classifiedAds[idx];
-            const isHeroBox = idx === 0;
-            const slotSize = ad
-              ? sizeMap.get(ad.sizeId) || (isHeroBox ? mediumSize : smallSize)
-              : isHeroBox
-              ? mediumSize
-              : smallSize;
+        {classifiedsLimit > 0 && (
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-4">
+            {Array.from({ length: classifiedsLimit }, (_, idx) => {
+              const ad = classifiedAds[idx];
+              const isHeroBox = idx === 0;
+              const slotSize = ad
+                ? sizeMap.get(ad.sizeId) || (isHeroBox ? mediumSize : smallSize)
+                : isHeroBox
+                ? mediumSize
+                : smallSize;
 
-            return (
-              <div
-                key={ad ? ad.id : `classified-slot-${idx}`}
-                className={isHeroBox ? 'sm:col-span-2' : 'col-span-1'}
-              >
-                <AdSlotCard
-                  ad={ad}
-                  sizeConfig={slotSize}
-                  onPublishHere={(sizeId) => onPublishHere(sizeId)}
-                  onSelectAd={onSelectAd}
-                />
-              </div>
-            );
-          })}
-        </div>
+              return (
+                <div
+                  key={ad ? ad.id : `classified-slot-${idx}`}
+                  className={isHeroBox ? 'sm:col-span-2' : 'col-span-1'}
+                >
+                  <AdSlotCard
+                    ad={ad}
+                    sizeConfig={slotSize}
+                    onPublishHere={(sizeId) => onPublishHere(sizeId)}
+                    onSelectAd={onSelectAd}
+                  />
+                </div>
+              );
+            })}
+          </div>
+        )}
       </section>
 
       {/* AUTOS — 3 posições na capa */}
@@ -109,7 +119,7 @@ export function CoverCommercialBlocks({
               Autos & Motos
             </h3>
             <span className="rounded bg-[#0f2342]/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#0f2342]">
-              3 posições na capa
+              {autosLimit} posições na capa
             </span>
           </div>
           <button
@@ -121,20 +131,22 @@ export function CoverCommercialBlocks({
           </button>
         </div>
 
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-          {[0, 1, 2].map((idx) => {
-            const ad = autoAds[idx];
-            return (
-              <AdSlotCard
-                key={ad ? ad.id : `auto-slot-${idx}`}
-                ad={ad}
-                sizeConfig={ad ? sizeMap.get(ad.sizeId) || smallSize : smallSize}
-                onPublishHere={(sizeId) => onPublishHere(sizeId)}
-                onSelectAd={onSelectAd}
-              />
-            );
-          })}
-        </div>
+        {autosLimit > 0 && (
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+            {Array.from({ length: autosLimit }, (_, idx) => {
+              const ad = autoAds[idx];
+              return (
+                <AdSlotCard
+                  key={ad ? ad.id : `auto-slot-${idx}`}
+                  ad={ad}
+                  sizeConfig={ad ? sizeMap.get(ad.sizeId) || smallSize : smallSize}
+                  onPublishHere={(sizeId) => onPublishHere(sizeId)}
+                  onSelectAd={onSelectAd}
+                />
+              );
+            })}
+          </div>
+        )}
       </section>
 
       {/* IMÓVEIS + GUIA COMERCIAL */}

@@ -60,6 +60,13 @@ export const DEFAULT_SETTINGS: NewspaperSettings = {
   ],
   regions: ['Ipiranga', 'Sacomã', 'Vila Prudente', 'Mooca', 'Cambuci'],
   freeAdsLimitPerCpf: 0,
+  coverLimits: {
+    newsCount: 6,
+    classifiedsCount: 4,
+    autosCount: 3,
+    imoveisCount: 2,
+    guiaCount: 2,
+  },
 };
 
 export const DEFAULT_ARTICLES: Article[] = [

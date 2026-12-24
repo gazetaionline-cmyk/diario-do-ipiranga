@@ -229,9 +229,11 @@ export function App() {
     [visibleArticles, featuredArticle]
   );
 
+  const coverNewsLimit = settings.coverLimits?.newsCount ?? 6;
+
   const coverSecondaryArticles = useMemo(
-    () => secondaryArticles.slice(0, 6),
-    [secondaryArticles]
+    () => secondaryArticles.slice(0, coverNewsLimit),
+    [secondaryArticles, coverNewsLimit]
   );
 
   const activeAds = useMemo(() => {
@@ -469,7 +471,7 @@ export function App() {
                     Últimas Notícias
                   </h3>
                   <div className="flex flex-wrap items-center gap-3">
-                    {secondaryArticles.length > 6 && (
+                    {secondaryArticles.length > coverNewsLimit && (
                       <button
                         type="button"
                         onClick={() => setActiveSection('Notícias')}
@@ -527,13 +529,14 @@ export function App() {
               </section>
             )}
 
-            {/* BLOCOS COMERCIAIS DA CAPA (Classificados 4 slots, Autos 3 slots, Imóveis & Guia) */}
+            {/* BLOCOS COMERCIAIS DA CAPA */}
             {activeSection === 'Capa' && (
               <CoverCommercialBlocks
                 ads={activeAds}
                 sizeMap={sizeMap}
                 smallSize={smallSize}
                 mediumSize={mediumSize}
+                coverLimits={settings.coverLimits}
                 onPublishHere={openPublishModal}
                 onSelectAd={handleOpenAd}
                 onSelectSection={setActiveSection}

@@ -25,6 +25,14 @@ export interface PromoCoupon {
   active: boolean;
 }
 
+export interface CoverLimitsConfig {
+  newsCount: number;
+  classifiedsCount: number;
+  autosCount: number;
+  imoveisCount: number;
+  guiaCount: number;
+}
+
 export interface NewspaperSettings {
   title: string;
   subtitle: string;
@@ -38,6 +46,7 @@ export interface NewspaperSettings {
   coupons?: PromoCoupon[];
   regions?: string[];
   freeAdsLimitPerCpf?: number;
+  coverLimits?: CoverLimitsConfig;
 }
 
 export interface Article {
@@ -60,7 +69,12 @@ export interface Article {
   views?: number;
 }
 
-export type AdStatus = 'active' | 'paused' | 'expired' | 'pending_review';
+export type AdStatus =
+  | 'active'
+  | 'paused'
+  | 'expired'
+  | 'pending_review'
+  | 'pending_payment';
 
 export type AdCategory =
   | 'Classificados'
@@ -117,4 +131,8 @@ export interface Ad {
   couponCode?: string;
   moderationNote?: string;
   region?: string;
+  targetStatus?: 'active' | 'pending_review';
+  paymentId?: string;
+  paymentStatus?: string;
+  paidAt?: string;
 }

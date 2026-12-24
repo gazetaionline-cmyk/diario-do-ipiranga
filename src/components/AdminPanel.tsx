@@ -1116,6 +1116,55 @@ export function AdminPanel({
 
           <div className="border border-stone-300 bg-[#fbf8f1] p-4">
             <h3 className="font-newspaper-title text-lg font-bold text-stone-900">
+              Quantidade de Itens na Capa
+            </h3>
+            <p className="mt-0.5 text-xs text-stone-600">
+              Escolha quantos blocos aparecem na página inicial de cada seção.
+            </p>
+            <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-5">
+              {(
+                [
+                  { key: 'newsCount', label: 'Últimas Notícias', fallback: 6, max: 18 },
+                  { key: 'classifiedsCount', label: 'Classificados', fallback: 4, max: 12 },
+                  { key: 'autosCount', label: 'Autos & Motos', fallback: 3, max: 9 },
+                  { key: 'imoveisCount', label: 'Imóveis', fallback: 2, max: 6 },
+                  { key: 'guiaCount', label: 'Guia Comercial', fallback: 2, max: 6 },
+                ] as const
+              ).map((item) => {
+                const currentLimits = draftSettings.coverLimits || {
+                  newsCount: 6,
+                  classifiedsCount: 4,
+                  autosCount: 3,
+                  imoveisCount: 2,
+                  guiaCount: 2,
+                };
+                return (
+                  <label key={item.key} className="block text-xs font-bold text-stone-700">
+                    {item.label}
+                    <input
+                      type="number"
+                      min={0}
+                      max={item.max}
+                      value={currentLimits[item.key] ?? item.fallback}
+                      onChange={(e) =>
+                        setDraftSettings({
+                          ...draftSettings,
+                          coverLimits: {
+                            ...currentLimits,
+                            [item.key]: Math.max(0, Number(e.target.value) || 0),
+                          },
+                        })
+                      }
+                      className="mt-1 w-full border border-stone-400 bg-white px-2.5 py-1.5 text-sm font-normal"
+                    />
+                  </label>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="border border-stone-300 bg-[#fbf8f1] p-4">
+            <h3 className="font-newspaper-title text-lg font-bold text-stone-900">
               Tamanhos e Preços Base dos Anúncios
             </h3>
             <div className="mt-3 grid gap-3 md:grid-cols-3">
