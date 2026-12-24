@@ -108,6 +108,16 @@ export function AdminPanel({
   const [trendingItems, setTrendingItems] = useState<TrendingNewsItem[]>([]);
   const [loadingFeed, setLoadingFeed] = useState(false);
   const [importingLink, setImportingLink] = useState<string | null>(null);
+  const [improvingArticle, setImprovingArticle] = useState(false);
+
+  const handleGeminiKeyChange = (val: string) => {
+    setGeminiKey(val);
+    if (val.trim()) {
+      localStorage.setItem(LS_GEMINI_KEY, val.trim());
+    } else {
+      localStorage.removeItem(LS_GEMINI_KEY);
+    }
+  };
 
   // Usuários & Cupons
   const [usersList, setUsersList] = useState<UserProfile[]>([]);
@@ -262,6 +272,42 @@ export function AdminPanel({
     resetArticleForm();
     await onRefresh();
     showMessage('Matéria salva e publicada no jornal!');
+  };
+
+  const handleImproveArticleWithAI = async () => {
+    if (!geminiKey.trim()) {
+      showMessage('Informe a chave Gemini API abaixo (ou na aba Feed Automático).');
+      return;
+    }
+    if (!artTitle.trim() && !artContent.trim()) {
+      showMessage('Digite pelo menos um título ou rascunho de texto para a IA melhorar.');
+      return;
+    }
+    setImprovingArticle(true);
+    try {
+      const result = await rewriteNewsWithGemini(
+        {
+          title: artTitle.trim() || 'Notícia local',
+          description: artContent.trim() || artSubtitle.trim() || artTitle.trim(),
+          link: '',
+          pubDate: new Date().toISOString(),
+          sourceName: artAuthor.trim() || 'Redação',
+          topic: artCategory,
+        },
+        settings.categories,
+        geminiKey
+      );
+      setArtTitle(result.title);
+      setArtSubtitle(result.subtitle);
+      setArtCategory(result.category);
+      setArtContent(result.content);
+      if (!artImageUrl.trim() && result.imageUrl) {
+        setArtImageUrl(result.imageUrl);
+      }
+      showMessage('Matéria reescrita e aprimorada pela IA! Revise e clique em Publicar/Atualizar.');
+    } finally {
+      setImprovingArticle(false);
+    }
   };
 
   const handleEditArticle = (art: Article) => {
@@ -588,6 +634,35 @@ export function AdminPanel({
               />
               Definir como Manchete Principal de Capa
             </label>
+            <div className="border border-amber-200 bg-amber-50/70 p-2.5 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-bold uppercase text-amber-900">
+                  Edição assistida por IA (Gemini)
+                </span>
+                <button
+                  type="button"
+                  disabled={improvingArticle}
+                  onClick={handleImproveArticleWithAI}
+                  className="inline-flex items-center gap-1 bg-amber-700 px-3 py-1.5 text-[11px] font-bold uppercase text-white hover:bg-amber-800 disabled:opacity-60"
+                >
+                  {improvingArticle ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Sparkles className="h-3.5 w-3.5" />
+                  )}
+                  Melhorar com IA
+                </button>
+              </div>
+              {!geminiKey.trim() && (
+                <input
+                  type="password"
+                  value={geminiKey}
+                  onChange={(e) => handleGeminiKeyChange(e.target.value)}
+                  placeholder="Cole sua chave Gemini API (salva no navegador)"
+                  className="w-full border border-amber-300 bg-white px-2.5 py-1.5 text-xs"
+                />
+              )}
+            </div>
             <div className="flex gap-2">
               <button
                 type="submit"
@@ -734,8 +809,8 @@ export function AdminPanel({
                 <input
                   type="password"
                   value={geminiKey}
-                  onChange={(e) => setGeminiKey(e.target.value)}
-                  placeholder="AIza... (salva apenas no seu navegador)"
+                  onChange={(e) => handleGeminiKeyChange(e.target.value)}
+                  placeholder="AIza... ou AQ... (salva no navegador)"
                   className="mt-1 w-full border border-stone-400 bg-white px-3 py-2 text-sm"
                 />
               </div>
