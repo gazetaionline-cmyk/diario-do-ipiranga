@@ -22,17 +22,66 @@ const CATEGORIES = ['Cidade', 'Economia', 'Cultura', 'Esportes', 'Tecnologia'];
 const MAX_NEW_PER_RUN = 5;
 
 const CATEGORY_FALLBACK_IMAGES = {
-  Cidade:
+  Cidade: [
     'https://images.unsplash.com/photo-1449824913935-59a10b8d2000?auto=format&fit=crop&w=1000&q=80',
-  Economia:
+    'https://images.unsplash.com/photo-1477959858617-67f85cf4f1df?auto=format&fit=crop&w=1000&q=80',
+    'https://images.unsplash.com/photo-1519501025264-65ba15a82390?auto=format&fit=crop&w=1000&q=80',
+  ],
+  Economia: [
     'https://images.unsplash.com/photo-1504711434969-e33886168f5c?auto=format&fit=crop&w=1000&q=80',
-  Cultura:
+    'https://images.unsplash.com/photo-1590283603385-17ffb3a7f29f?auto=format&fit=crop&w=1000&q=80',
+    'https://images.unsplash.com/photo-1454165804606-c3d57bc86b40?auto=format&fit=crop&w=1000&q=80',
+  ],
+  Cultura: [
     'https://images.unsplash.com/photo-1555396273-367ea4eb4db5?auto=format&fit=crop&w=1000&q=80',
-  Esportes:
+    'https://images.unsplash.com/photo-1518998053901-5348d3961a04?auto=format&fit=crop&w=1000&q=80',
+    'https://images.unsplash.com/photo-1507676184212-d03ab07a01bf?auto=format&fit=crop&w=1000&q=80',
+  ],
+  Esportes: [
     'https://images.unsplash.com/photo-1461896836934-ffe607ba8211?auto=format&fit=crop&w=1000&q=80',
-  Tecnologia:
+    'https://images.unsplash.com/photo-1574629810360-7efbbe195018?auto=format&fit=crop&w=1000&q=80',
+    'https://images.unsplash.com/photo-1517649763962-0c623066013b?auto=format&fit=crop&w=1000&q=80',
+  ],
+  Tecnologia: [
     'https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=1000&q=80',
+    'https://images.unsplash.com/photo-1677442136019-21780ecad995?auto=format&fit=crop&w=1000&q=80',
+    'https://images.unsplash.com/photo-1550751827-4bd374c3f58b?auto=format&fit=crop&w=1000&q=80',
+  ],
 };
+
+function pickFallbackImage(category, seedText) {
+  const pool = CATEGORY_FALLBACK_IMAGES[category] || CATEGORY_FALLBACK_IMAGES.Cidade;
+  let hash = 0;
+  for (let i = 0; i < seedText.length; i++) {
+    hash = (hash * 31 + seedText.charCodeAt(i)) >>> 0;
+  }
+  return pool[hash % pool.length];
+}
+
+async function searchTopicImage(queryText) {
+  if (!queryText) return '';
+  try {
+    const url = `https://pt.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(
+      queryText
+    )}&gsrlimit=4&prop=pageimages&pithumbsize=1000&format=json&origin=*`;
+    const res = await fetch(url, {
+      headers: { 'User-Agent': 'DiarioDoIpiranga/1.0 (https://igazeta.web.app)' },
+    });
+    if (!res.ok) return '';
+    const data = await res.json();
+    const pages = Object.values(data?.query?.pages || {});
+    const photo = pages.find(
+      (p) =>
+        p?.thumbnail?.source &&
+        p.thumbnail.source.includes('/wikipedia/commons/') &&
+        !/\.svg/i.test(p.thumbnail.source) &&
+        !/logo/i.test(p.thumbnail.source)
+    );
+    return photo?.thumbnail?.source || '';
+  } catch {
+    return '';
+  }
+}
 
 async function tryExtractOgImage(url) {
   try {
@@ -99,13 +148,14 @@ async function rewriteWithGemini(item, apiKey) {
     category: item.topic,
     author: `Redação Auto • ${item.sourceName}`,
     content: `${item.description || item.title}\n\nCom informações de ${item.sourceName}.`,
+    imageQuery: item.title.split(' ').slice(0, 5).join(' '),
   };
 
   if (!apiKey) return fallback;
 
   const prompt = `Você é editor do jornal regional "Diário do Ipiranga" (São Paulo).
 Reescreva a notícia abaixo em português do Brasil com texto 100% original (sem copiar frases), tom jornalístico claro e objetivo.
-Responda APENAS um JSON válido com as chaves: "title", "subtitle", "category" (uma de: ${CATEGORIES.join(', ')}), "content" (2 a 3 parágrafos curtos terminando com "Com informações de ${item.sourceName}.").
+Responda APENAS um JSON válido com as chaves: "title", "subtitle", "category" (uma de: ${CATEGORIES.join(', ')}), "content" (2 a 3 parágrafos curtos terminando com "Com informações de ${item.sourceName}."), "imageQuery" (2 a 4 palavras em português do assunto principal para buscar uma foto real, ex: "Museu do Ipiranga", "Motocicleta trânsito São Paulo", "Porto de Santos exportação", "Estádio de futebol").
 
 Título: ${item.title}
 Resumo: ${item.description}
@@ -134,6 +184,7 @@ Fonte: ${item.sourceName}`;
       category: CATEGORIES.includes(parsed.category) ? parsed.category : item.topic,
       author: `Redação IA • ${item.sourceName}`,
       content: String(parsed.content || fallback.content),
+      imageQuery: String(parsed.imageQuery || fallback.imageQuery),
     };
   } catch {
     return fallback;
@@ -181,14 +232,16 @@ async function main() {
     if (existingUrls.has(item.link) || existingTitles.has(item.title.toLowerCase())) continue;
 
     const rewritten = await rewriteWithGemini(item, geminiKey);
+    const { imageQuery, ...articleData } = rewritten;
     const ogImg = await tryExtractOgImage(item.link);
+    const topicImg = ogImg ? '' : await searchTopicImage(imageQuery);
     const imageUrl =
       ogImg ||
-      CATEGORY_FALLBACK_IMAGES[rewritten.category] ||
-      CATEGORY_FALLBACK_IMAGES.Cidade;
+      topicImg ||
+      pickFallbackImage(articleData.category, articleData.title);
 
     await db.collection('articles').add({
-      ...rewritten,
+      ...articleData,
       imageUrl,
       featured: false,
       publishedAt: new Date().toISOString(),
