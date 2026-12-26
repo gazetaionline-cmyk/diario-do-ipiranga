@@ -24,18 +24,25 @@ export function AdSlotCard({
   onPublishHere,
   onSelectAd,
 }: AdSlotCardProps) {
+  const isLarge = sizeConfig.colSpan === 2 || sizeConfig.id === 'large';
+  const isSmall = sizeConfig.id === 'small';
+
   if (!ad) {
     return (
       <div
-        className={`flex flex-col items-center justify-center border-2 border-dashed border-[#0f2342]/30 bg-white/70 p-5 text-center transition hover:border-amber-700 hover:bg-amber-50/60 ${
-          sizeConfig.colSpan === 2 ? 'md:col-span-2' : ''
-        }`}
+        className={`flex h-full flex-col items-center justify-center border-2 border-dashed border-[#0f2342]/30 bg-white/70 text-center transition hover:border-amber-700 hover:bg-amber-50/60 ${
+          isSmall ? 'p-3.5' : 'p-4 sm:p-5'
+        } ${isLarge ? 'md:col-span-2' : ''}`}
       >
-        <div className="mb-2 inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-widest text-amber-900">
+        <div className="mb-1.5 inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-widest text-amber-900">
           <Megaphone className="h-3 w-3" />
           Espaço Disponível • {sizeConfig.name}
         </div>
-        <h3 className="font-newspaper-title text-lg font-bold text-[#0f2342]">
+        <h3
+          className={`font-newspaper-title font-bold text-[#0f2342] ${
+            isSmall ? 'text-base' : 'text-lg'
+          }`}
+        >
           Publique seu anúncio aqui
         </h3>
         <p className="mt-1 max-w-md text-xs text-[#334e68]">
@@ -48,7 +55,7 @@ export function AdSlotCard({
         <button
           type="button"
           onClick={() => onPublishHere(sizeConfig.id)}
-          className="mt-3 inline-flex min-h-[40px] items-center gap-1.5 bg-[#0f2342] px-4 py-2 text-xs font-bold uppercase tracking-wider text-[#fdfbf3] transition hover:bg-amber-700"
+          className="mt-2.5 inline-flex min-h-[36px] items-center gap-1.5 bg-[#0f2342] px-3.5 py-1.5 text-xs font-bold uppercase tracking-wider text-[#fdfbf3] transition hover:bg-amber-700"
         >
           <PlusCircle className="h-3.5 w-3.5" />
           Anunciar agora
@@ -57,28 +64,35 @@ export function AdSlotCard({
     );
   }
 
-  const isLarge = sizeConfig.colSpan === 2 || sizeConfig.id === 'large';
+  const imageHeightClass = isLarge
+    ? 'h-48 sm:h-56'
+    : isSmall
+    ? 'h-32 sm:h-36'
+    : 'h-40 sm:h-44';
+
+  const cardPaddingClass = isLarge
+    ? 'p-3.5'
+    : isSmall
+    ? 'p-2.5'
+    : 'p-3';
 
   return (
     <article
       onClick={() => onSelectAd?.(ad)}
-      className={`group flex flex-col justify-between bg-white/90 p-3.5 shadow-sm ${
+      className={`group flex h-full flex-col justify-between bg-white/90 shadow-sm ${cardPaddingClass} ${
         isLarge
           ? 'border-2 border-amber-700 md:col-span-2'
-          : 'border border-[#0f2342]'
+          : 'border border-[#0f2342]/80'
       } ${onSelectAd ? 'cursor-pointer transition hover:border-amber-700' : ''}`}
     >
       <div>
-        <div className="mb-2 flex items-center justify-between border-b border-[#0f2342]/15 pb-1 text-[10px] font-bold uppercase tracking-widest text-[#486581]">
-          <span>Publicidade • {sizeConfig.name}</span>
-          <span>{ad.advertiserName}</span>
+        <div className="mb-1.5 flex items-center justify-between gap-2 border-b border-[#0f2342]/15 pb-1 text-[10px] font-bold uppercase tracking-wider text-[#486581]">
+          <span className="truncate">{sizeConfig.name}</span>
+          <span className="truncate">{ad.advertiserName}</span>
         </div>
 
         <div
-          className="relative w-full overflow-hidden border border-[#0f2342]/20 bg-[#fdfbf3]"
-          style={{
-            aspectRatio: `${sizeConfig.aspectWidth} / ${sizeConfig.aspectHeight}`,
-          }}
+          className={`relative w-full overflow-hidden border border-[#0f2342]/20 bg-[#fdfbf3] ${imageHeightClass}`}
         >
           <img
             src={ad.imageUrl}
@@ -96,10 +110,22 @@ export function AdSlotCard({
           )}
         </div>
 
-        <h3 className="font-newspaper-title mt-3 text-lg font-bold leading-snug text-[#0f2342]">
+        <h3
+          className={`font-newspaper-title mt-2 font-bold leading-snug text-[#0f2342] line-clamp-2 ${
+            isLarge ? 'text-lg' : isSmall ? 'text-sm' : 'text-base'
+          }`}
+        >
           {ad.title}
         </h3>
-        <p className="font-newspaper-body mt-1 text-sm leading-relaxed text-[#1e3a5f]">
+        <p
+          className={`font-newspaper-body mt-1 leading-relaxed text-[#1e3a5f] ${
+            isLarge
+              ? 'text-sm line-clamp-3'
+              : isSmall
+              ? 'text-xs line-clamp-2'
+              : 'text-xs line-clamp-3'
+          }`}
+        >
           {ad.body}
         </p>
       </div>

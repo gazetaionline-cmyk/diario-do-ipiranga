@@ -109,7 +109,15 @@ export function CoverCommercialBlocks({
               return (
                 <div
                   key={ad ? ad.id : slotId}
-                  className={isHeroBox ? 'sm:col-span-2' : 'col-span-1'}
+                  className={
+                    ad
+                      ? slotSize.colSpan === 2 || slotSize.id === 'large'
+                        ? 'sm:col-span-2'
+                        : 'col-span-1'
+                      : isHeroBox
+                      ? 'sm:col-span-2'
+                      : 'col-span-1'
+                  }
                 >
                   <AdSlotCard
                     ad={ad}
