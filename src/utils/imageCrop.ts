@@ -83,3 +83,46 @@ export function blobToDataUrl(blob: Blob): Promise<string> {
     reader.readAsDataURL(blob);
   });
 }
+
+/**
+ * Redimensiona e comprime uma foto extra (até maxWidth px) em WebP/JPEG para
+ * reduzir consumo de banda e Firebase Storage sem exigir recorte manual.
+ */
+export async function compressImageFile(
+  file: File,
+  maxWidth = MAX_OUTPUT_WIDTH_PX
+): Promise<Blob> {
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const image = await createImage(objectUrl);
+    const scale = image.width > maxWidth ? maxWidth / image.width : 1;
+    const finalWidth = Math.max(1, Math.round(image.width * scale));
+    const finalHeight = Math.max(1, Math.round(image.height * scale));
+
+    const canvas = document.createElement('canvas');
+    canvas.width = finalWidth;
+    canvas.height = finalHeight;
+
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      throw new Error('Não foi possível processar a imagem.');
+    }
+
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(image, 0, 0, finalWidth, finalHeight);
+
+    const webpBlob = await canvasToBlob(canvas, 'image/webp', 0.8);
+    if (webpBlob && webpBlob.type === 'image/webp') {
+      return webpBlob;
+    }
+
+    const jpegBlob = await canvasToBlob(canvas, 'image/jpeg', 0.82);
+    if (!jpegBlob) {
+      throw new Error('Falha ao comprimir a imagem.');
+    }
+    return jpegBlob;
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}

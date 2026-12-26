@@ -2,6 +2,8 @@ import {
   AtSign,
   Calendar,
   Check,
+  ChevronLeft,
+  ChevronRight,
   Clock,
   Eye,
   Globe,
@@ -23,8 +25,10 @@ interface AdDetailModalProps {
 
 export function AdDetailModal({ ad, onClose, onMetricUpdated }: AdDetailModalProps) {
   const [copied, setCopied] = useState(false);
+  const [activePhotoIndex, setActivePhotoIndex] = useState(0);
 
   useEffect(() => {
+    setActivePhotoIndex(0);
     if (!ad) return;
     incrementAdMetric(ad.id, 'views').then(() => {
       onMetricUpdated?.(ad.id, 'views');
@@ -122,16 +126,81 @@ export function AdDetailModal({ ad, onClose, onMetricUpdated }: AdDetailModalPro
         </div>
 
         <div className="p-4 sm:p-6">
-          {/* Imagem principal */}
-          {ad.imageUrl && (
-            <div className="overflow-hidden border border-[#0f2342]/20 bg-white">
-              <img
-                src={ad.imageUrl}
-                alt={ad.title}
-                className="max-h-80 w-full object-cover"
-              />
-            </div>
-          )}
+          {/* Galeria de imagens */}
+          {(() => {
+            const photos = [ad.imageUrl, ...(ad.galleryUrls || [])].filter(
+              Boolean
+            );
+            if (photos.length === 0) return null;
+            const safeIndex = Math.min(activePhotoIndex, photos.length - 1);
+            const currentPhoto = photos[safeIndex];
+
+            return (
+              <div>
+                <div className="relative overflow-hidden border border-[#0f2342]/20 bg-white">
+                  <img
+                    src={currentPhoto}
+                    alt={`${ad.title} — foto ${safeIndex + 1}`}
+                    className="max-h-80 w-full object-cover"
+                  />
+                  {photos.length > 1 && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setActivePhotoIndex((prev) =>
+                            prev === 0 ? photos.length - 1 : prev - 1
+                          )
+                        }
+                        className="absolute left-2 top-1/2 -translate-y-1/2 rounded-full bg-[#0f2342]/80 p-1.5 text-white transition hover:bg-[#0f2342]"
+                        aria-label="Foto anterior"
+                      >
+                        <ChevronLeft className="h-5 w-5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setActivePhotoIndex((prev) =>
+                            prev === photos.length - 1 ? 0 : prev + 1
+                          )
+                        }
+                        className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full bg-[#0f2342]/80 p-1.5 text-white transition hover:bg-[#0f2342]"
+                        aria-label="Próxima foto"
+                      >
+                        <ChevronRight className="h-5 w-5" />
+                      </button>
+                      <span className="absolute bottom-2 right-2 rounded bg-[#0f2342]/80 px-2 py-0.5 text-[11px] font-bold text-white">
+                        {safeIndex + 1} / {photos.length}
+                      </span>
+                    </>
+                  )}
+                </div>
+
+                {photos.length > 1 && (
+                  <div className="mt-2 grid grid-cols-4 gap-2">
+                    {photos.map((photoUrl, idx) => (
+                      <button
+                        key={`${photoUrl}-${idx}`}
+                        type="button"
+                        onClick={() => setActivePhotoIndex(idx)}
+                        className={`aspect-4/3 overflow-hidden border-2 transition ${
+                          idx === safeIndex
+                            ? 'border-amber-700 ring-1 ring-amber-700'
+                            : 'border-[#0f2342]/20 opacity-75 hover:opacity-100'
+                        }`}
+                      >
+                        <img
+                          src={photoUrl}
+                          alt={`Miniatura ${idx + 1}`}
+                          className="h-full w-full object-cover"
+                        />
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
 
           {/* Título e Preço */}
           <div className="mt-4 flex flex-wrap items-start justify-between gap-3">

@@ -1,5 +1,6 @@
 import {
   AtSign,
+  Camera,
   Eye,
   Globe,
   Megaphone,
@@ -74,7 +75,7 @@ export function AdSlotCard({
         </div>
 
         <div
-          className="w-full overflow-hidden border border-[#0f2342]/20 bg-[#fdfbf3]"
+          className="relative w-full overflow-hidden border border-[#0f2342]/20 bg-[#fdfbf3]"
           style={{
             aspectRatio: `${sizeConfig.aspectWidth} / ${sizeConfig.aspectHeight}`,
           }}
@@ -84,6 +85,15 @@ export function AdSlotCard({
             alt={ad.title}
             className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.02]"
           />
+          {ad.galleryUrls && ad.galleryUrls.length > 0 && (
+            <span
+              className="absolute bottom-1.5 right-1.5 inline-flex items-center gap-1 rounded bg-[#0f2342]/85 px-1.5 py-0.5 text-[10px] font-bold text-[#fdfbf3] backdrop-blur-xs"
+              title={`${1 + ad.galleryUrls.length} fotos`}
+            >
+              <Camera className="h-3 w-3" />
+              {1 + ad.galleryUrls.length}
+            </span>
+          )}
         </div>
 
         <h3 className="font-newspaper-title mt-3 text-lg font-bold leading-snug text-[#0f2342]">

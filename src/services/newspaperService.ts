@@ -375,7 +375,14 @@ export async function deleteAd(id: string): Promise<void> {
   }
   const adRef = doc(db, 'ads', id);
   const snap = await getDoc(adRef);
-  const imageUrl = snap.exists() ? (snap.data() as Ad).imageUrl : undefined;
+  const data = snap.exists() ? (snap.data() as Ad) : undefined;
   await deleteDoc(adRef);
-  await deleteStorageImageByUrl(imageUrl);
+  if (data?.imageUrl) {
+    await deleteStorageImageByUrl(data.imageUrl);
+  }
+  if (data?.galleryUrls?.length) {
+    await Promise.all(
+      data.galleryUrls.map((url) => deleteStorageImageByUrl(url))
+    );
+  }
 }

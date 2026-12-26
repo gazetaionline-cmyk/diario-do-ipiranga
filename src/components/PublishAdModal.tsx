@@ -33,7 +33,7 @@ import type {
   NewspaperSettings,
   UserProfile,
 } from '../types/newspaper';
-import { getCroppedImageBlob } from '../utils/imageCrop';
+import { compressImageFile, getCroppedImageBlob } from '../utils/imageCrop';
 import { AdSlotCard } from './AdSlotCard';
 import { BUSINESS_SEGMENTS } from './SearchFilterBar';
 
@@ -118,6 +118,12 @@ export function PublishAdModal({
   const [croppedAreaPixels, setCroppedAreaPixels] = useState<Area | null>(null);
   const [croppedBlob, setCroppedBlob] = useState<Blob | null>(null);
   const [previewImageUrl, setPreviewImageUrl] = useState<string>('');
+  const [extraPhotos, setExtraPhotos] = useState<
+    Array<{ blob: Blob; previewUrl: string }>
+  >([]);
+
+  const supportsMultiPhotos = category === 'Autos' || category === 'Imóveis';
+  const MAX_EXTRA_PHOTOS = 3;
 
   const [couponInput, setCouponInput] = useState('');
   const [error, setError] = useState<string>('');
@@ -245,6 +251,49 @@ export function PublishAdModal({
     img.src = objectUrl;
   };
 
+  const handleExtraPhotosChange = async (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const files = Array.from(e.target.files || []);
+    e.target.value = '';
+    if (!files.length) return;
+
+    const remainingSlots = MAX_EXTRA_PHOTOS - extraPhotos.length;
+    if (remainingSlots <= 0) return;
+
+    setError('');
+    setIsProcessing(true);
+    try {
+      const selected = files.slice(0, remainingSlots);
+      const processed = await Promise.all(
+        selected.map(async (file) => {
+          const blob = await compressImageFile(file);
+          return {
+            blob,
+            previewUrl: URL.createObjectURL(blob),
+          };
+        })
+      );
+      setExtraPhotos((prev) => [...prev, ...processed]);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Erro ao processar as fotos adicionais.'
+      );
+    } finally {
+      setIsProcessing(false);
+    }
+  };
+
+  const handleRemoveExtraPhoto = (index: number) => {
+    setExtraPhotos((prev) => {
+      const target = prev[index];
+      if (target) URL.revokeObjectURL(target.previewUrl);
+      return prev.filter((_, idx) => idx !== index);
+    });
+  };
+
   const validateContent = (): string | null => {
     if (!advertiserName.trim()) return 'Informe o nome do anunciante ou empresa.';
     if (!title.trim()) return 'Informe o título do anúncio.';
@@ -303,6 +352,14 @@ export function PublishAdModal({
       });
 
       const imageUrl = await uploadAdImage(croppedBlob, 'anuncio.jpg');
+      const galleryUrls =
+        supportsMultiPhotos && extraPhotos.length > 0
+          ? await Promise.all(
+              extraPhotos.map((item, idx) =>
+                uploadAdImage(item.blob, `anuncio-extra-${idx + 1}.jpg`)
+              )
+            )
+          : undefined;
       const now = new Date();
       const expires = new Date(
         now.getTime() + selectedDuration.days * 24 * 60 * 60 * 1000
@@ -320,6 +377,7 @@ export function PublishAdModal({
         contact: contact.trim() || whatsapp.trim(),
         advertiserName: advertiserName.trim(),
         imageUrl,
+        ...(galleryUrls?.length ? { galleryUrls } : {}),
         sizeId: selectedSize.id,
         durationId: selectedDuration.id,
         days: selectedDuration.days,
@@ -432,6 +490,9 @@ export function PublishAdModal({
     contact: contact || 'Seu contato / endereço',
     advertiserName: advertiserName || 'Sua Empresa',
     imageUrl: previewImageUrl || rawImageUrl,
+    ...(supportsMultiPhotos && extraPhotos.length > 0
+      ? { galleryUrls: extraPhotos.map((item) => item.previewUrl) }
+      : {}),
     sizeId: selectedSize.id,
     durationId: selectedDuration.id,
     days: selectedDuration.days,
@@ -993,6 +1054,59 @@ export function PublishAdModal({
                     onChange={(e) => setZoom(Number(e.target.value))}
                     className="w-full accent-amber-700"
                   />
+                </div>
+              )}
+
+              {supportsMultiPhotos && (
+                <div className="mt-4 border border-stone-300 bg-white/80 p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <div className="text-xs font-bold uppercase text-stone-800">
+                        Fotos adicionais ({extraPhotos.length}/{MAX_EXTRA_PHOTOS})
+                      </div>
+                      <p className="text-[11px] text-stone-600">
+                        Em {category}, você pode incluir até 4 fotos no total (1 capa + 3 extras).
+                      </p>
+                    </div>
+                    {extraPhotos.length < MAX_EXTRA_PHOTOS && (
+                      <label className="inline-flex shrink-0 cursor-pointer items-center gap-1 bg-stone-900 px-2.5 py-1.5 text-[11px] font-bold uppercase text-white hover:bg-amber-700">
+                        <ImagePlus className="h-3.5 w-3.5" />
+                        Adicionar
+                        <input
+                          type="file"
+                          accept="image/*"
+                          multiple
+                          onChange={handleExtraPhotosChange}
+                          className="hidden"
+                        />
+                      </label>
+                    )}
+                  </div>
+
+                  {extraPhotos.length > 0 && (
+                    <div className="mt-2.5 grid grid-cols-3 gap-2">
+                      {extraPhotos.map((item, idx) => (
+                        <div
+                          key={item.previewUrl}
+                          className="relative aspect-4/3 overflow-hidden border border-stone-300 bg-stone-100"
+                        >
+                          <img
+                            src={item.previewUrl}
+                            alt={`Foto extra ${idx + 2}`}
+                            className="h-full w-full object-cover"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveExtraPhoto(idx)}
+                            className="absolute right-1 top-1 rounded-full bg-black/70 p-1 text-white hover:bg-red-700"
+                            aria-label={`Remover foto ${idx + 2}`}
+                          >
+                            <X className="h-3 w-3" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               )}
             </div>

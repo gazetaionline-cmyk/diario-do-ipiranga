@@ -100,6 +100,7 @@ export interface Ad {
   contact: string;
   advertiserName: string;
   imageUrl: string;
+  galleryUrls?: string[];
   sizeId: string;
   durationId: string;
   days: number;
