@@ -1,112 +1,50 @@
 /**
  * Robô automático de notícias regionais do Diário do Ipiranga.
- * Coleta feeds RSS em alta (Google News pt-BR), reescreve com Gemini API
- * e publica no Firestore evitando duplicatas.
- *
- * Variáveis de ambiente esperadas (ex.: via GitHub Actions Secrets):
- * - FIREBASE_SERVICE_ACCOUNT: JSON da conta de serviço do Firebase
- * - GEMINI_API_KEY: chave do Google AI Studio (opcional; sem ela usa resumo direto)
+ * - Prioriza feeds RSS diretos com foto jornalística real (G1 SP, Economia, Pop & Arte, ge, Tecnologia)
+ *   + busca hiperlocal do Ipiranga no Google News;
+ * - Reescreve com Gemini API em texto original;
+ * - Se a matéria não tiver foto real, tenta gerar uma imagem editorial via Gemini Image
+ *   e salva no Firebase Storage (sem usar fotos genéricas desconexas).
  */
 import { cert, getApps, initializeApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
+import { getStorage } from 'firebase-admin/storage';
 
-const TOPICS = [
-  { category: 'Cidade', query: 'Ipiranga São Paulo OR Zona Sul São Paulo' },
-  { category: 'Economia', query: 'Economia Brasil comércio negócios São Paulo' },
-  { category: 'Cultura', query: 'Cultura eventos museus teatro São Paulo' },
-  { category: 'Esportes', query: 'Esportes futebol São Paulo campeonato' },
-  { category: 'Tecnologia', query: 'Tecnologia inovação inteligência artificial Brasil' },
+const FEEDS = [
+  {
+    category: 'Cidade',
+    sourceName: 'G1 São Paulo',
+    url: 'https://g1.globo.com/rss/g1/sp/sao-paulo/',
+  },
+  {
+    category: 'Cidade',
+    sourceName: 'Google News • Ipiranga',
+    url: 'https://news.google.com/rss/search?q=Ipiranga+S%C3%A3o+Paulo&hl=pt-BR&gl=BR&ceid=BR:pt-419',
+  },
+  {
+    category: 'Economia',
+    sourceName: 'G1 Economia',
+    url: 'https://g1.globo.com/rss/g1/economia/',
+  },
+  {
+    category: 'Cultura',
+    sourceName: 'G1 Pop & Arte',
+    url: 'https://g1.globo.com/rss/g1/pop-arte/',
+  },
+  {
+    category: 'Esportes',
+    sourceName: 'ge.globo',
+    url: 'https://ge.globo.com/rss/ge/',
+  },
+  {
+    category: 'Tecnologia',
+    sourceName: 'G1 Tecnologia',
+    url: 'https://g1.globo.com/rss/g1/tecnologia/',
+  },
 ];
 
 const CATEGORIES = ['Cidade', 'Economia', 'Cultura', 'Esportes', 'Tecnologia'];
 const MAX_NEW_PER_RUN = 5;
-
-const CATEGORY_FALLBACK_IMAGES = {
-  Cidade: [
-    'https://images.unsplash.com/photo-1449824913935-59a10b8d2000?auto=format&fit=crop&w=1000&q=80',
-    'https://images.unsplash.com/photo-1477959858617-67f85cf4f1df?auto=format&fit=crop&w=1000&q=80',
-    'https://images.unsplash.com/photo-1519501025264-65ba15a82390?auto=format&fit=crop&w=1000&q=80',
-  ],
-  Economia: [
-    'https://images.unsplash.com/photo-1504711434969-e33886168f5c?auto=format&fit=crop&w=1000&q=80',
-    'https://images.unsplash.com/photo-1590283603385-17ffb3a7f29f?auto=format&fit=crop&w=1000&q=80',
-    'https://images.unsplash.com/photo-1454165804606-c3d57bc86b40?auto=format&fit=crop&w=1000&q=80',
-  ],
-  Cultura: [
-    'https://images.unsplash.com/photo-1555396273-367ea4eb4db5?auto=format&fit=crop&w=1000&q=80',
-    'https://images.unsplash.com/photo-1518998053901-5348d3961a04?auto=format&fit=crop&w=1000&q=80',
-    'https://images.unsplash.com/photo-1507676184212-d03ab07a01bf?auto=format&fit=crop&w=1000&q=80',
-  ],
-  Esportes: [
-    'https://images.unsplash.com/photo-1461896836934-ffe607ba8211?auto=format&fit=crop&w=1000&q=80',
-    'https://images.unsplash.com/photo-1574629810360-7efbbe195018?auto=format&fit=crop&w=1000&q=80',
-    'https://images.unsplash.com/photo-1517649763962-0c623066013b?auto=format&fit=crop&w=1000&q=80',
-  ],
-  Tecnologia: [
-    'https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=1000&q=80',
-    'https://images.unsplash.com/photo-1677442136019-21780ecad995?auto=format&fit=crop&w=1000&q=80',
-    'https://images.unsplash.com/photo-1550751827-4bd374c3f58b?auto=format&fit=crop&w=1000&q=80',
-  ],
-};
-
-function pickFallbackImage(category, seedText) {
-  const pool = CATEGORY_FALLBACK_IMAGES[category] || CATEGORY_FALLBACK_IMAGES.Cidade;
-  let hash = 0;
-  for (let i = 0; i < seedText.length; i++) {
-    hash = (hash * 31 + seedText.charCodeAt(i)) >>> 0;
-  }
-  return pool[hash % pool.length];
-}
-
-async function searchTopicImage(queryText) {
-  if (!queryText) return '';
-  try {
-    const url = `https://pt.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(
-      queryText
-    )}&gsrlimit=4&prop=pageimages&pithumbsize=1000&format=json&origin=*`;
-    const res = await fetch(url, {
-      headers: { 'User-Agent': 'DiarioDoIpiranga/1.0 (https://igazeta.web.app)' },
-    });
-    if (!res.ok) return '';
-    const data = await res.json();
-    const pages = Object.values(data?.query?.pages || {});
-    const photo = pages.find(
-      (p) =>
-        p?.thumbnail?.source &&
-        p.thumbnail.source.includes('/wikipedia/commons/') &&
-        !/\.svg/i.test(p.thumbnail.source) &&
-        !/logo/i.test(p.thumbnail.source)
-    );
-    return photo?.thumbnail?.source || '';
-  } catch {
-    return '';
-  }
-}
-
-async function tryExtractOgImage(url) {
-  try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 5000);
-    const res = await fetch(url, {
-      redirect: 'follow',
-      signal: controller.signal,
-      headers: { 'User-Agent': 'Mozilla/5.0' },
-    });
-    clearTimeout(timer);
-    if (!res.ok) return '';
-    const html = await res.text();
-    const match =
-      html.match(/<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']/i) ||
-      html.match(/<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:image["']/i);
-    const found = match?.[1] || '';
-    if (found.startsWith('http') && !found.includes('lh3.googleusercontent.com/J6_coFbogxhRI9iM864NL_liGXvsQp2AupsKei7z0cNNfDvGUmWUy20nuUhkREQ')) {
-      return found;
-    }
-    return '';
-  } catch {
-    return '';
-  }
-}
 
 function decodeXml(str) {
   return str
@@ -122,40 +60,136 @@ function decodeXml(str) {
     .trim();
 }
 
-function parseRssItems(xml, topic) {
+function extractRssMediaUrl(block) {
+  const mediaMatch =
+    block.match(/<media:content[^>]+url=["']([^"']+)["']/i) ||
+    block.match(/<enclosure[^>]+url=["']([^"']+)["']/i);
+  if (mediaMatch?.[1]?.startsWith('http')) return mediaMatch[1];
+
+  const descRaw = (block.match(/<description>([\s\S]*?)<\/description>/) || [])[1] || '';
+  const imgMatch = descRaw.match(/<img[^>]+src=["']([^"']+)["']/i);
+  if (imgMatch?.[1]?.startsWith('http')) return imgMatch[1];
+
+  return '';
+}
+
+function parseRssItems(xml, feed) {
   const items = [];
   const itemMatches = xml.match(/<item>[\s\S]*?<\/item>/g) || [];
-  for (const block of itemMatches.slice(0, 5)) {
+  for (const block of itemMatches.slice(0, 6)) {
     const rawTitle = decodeXml((block.match(/<title>([\s\S]*?)<\/title>/) || [])[1] || '');
     const link = decodeXml((block.match(/<link>([\s\S]*?)<\/link>/) || [])[1] || '');
     const desc = decodeXml((block.match(/<description>([\s\S]*?)<\/description>/) || [])[1] || '');
     const pubDate = decodeXml((block.match(/<pubDate>([\s\S]*?)<\/pubDate>/) || [])[1] || '');
+    const rssImage = extractRssMediaUrl(block);
 
     if (!rawTitle || !link) continue;
     const parts = rawTitle.split(' - ');
-    const sourceName = parts.length > 1 ? parts[parts.length - 1].trim() : 'Google News';
-    const title = parts.length > 1 ? parts.slice(0, -1).join(' - ').trim() : rawTitle;
+    const isGoogleNews = feed.url.includes('news.google.com');
+    const sourceName =
+      isGoogleNews && parts.length > 1
+        ? parts[parts.length - 1].trim()
+        : feed.sourceName;
+    const title =
+      isGoogleNews && parts.length > 1
+        ? parts.slice(0, -1).join(' - ').trim()
+        : rawTitle;
 
-    items.push({ title, link, description: desc, pubDate, sourceName, topic });
+    items.push({
+      title,
+      link,
+      description: desc,
+      pubDate,
+      sourceName,
+      category: feed.category,
+      rssImage,
+    });
   }
   return items;
+}
+
+async function tryExtractOgImage(url) {
+  if (!url || url.includes('news.google.com')) return '';
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5000);
+    const res = await fetch(url, {
+      redirect: 'follow',
+      signal: controller.signal,
+      headers: { 'User-Agent': 'Mozilla/5.0' },
+    });
+    clearTimeout(timer);
+    if (!res.ok) return '';
+    const html = await res.text();
+    const match =
+      html.match(/<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']/i) ||
+      html.match(/<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:image["']/i);
+    const found = match?.[1] || '';
+    return found.startsWith('http') ? found : '';
+  } catch {
+    return '';
+  }
+}
+
+async function generateArticleImageWithGemini(title, category, apiKey, bucket) {
+  if (!apiKey || !bucket) return '';
+  try {
+    const prompt = `Crie uma imagem jornalística editorial fotorrealista, sem nenhum texto escrito na imagem, representando a seguinte notícia de ${category}: "${title}".`;
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-image:generateContent?key=${encodeURIComponent(
+        apiKey
+      )}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: { responseModalities: ['IMAGE'] },
+        }),
+      }
+    );
+    if (!res.ok) return '';
+    const data = await res.json();
+    const imgPart = (data?.candidates?.[0]?.content?.parts || []).find(
+      (p) => p?.inlineData?.data
+    );
+    if (!imgPart?.inlineData?.data) return '';
+
+    const mimeType = imgPart.inlineData.mimeType || 'image/png';
+    const ext = mimeType.includes('jpeg') ? 'jpg' : 'png';
+    const filePath = `articles/auto-${Date.now()}-${Math.random()
+      .toString(36)
+      .slice(2, 7)}.${ext}`;
+    const buffer = Buffer.from(imgPart.inlineData.data, 'base64');
+
+    const file = bucket.file(filePath);
+    await file.save(buffer, {
+      metadata: {
+        contentType: mimeType,
+        cacheControl: 'public, max-age=31536000',
+      },
+    });
+    await file.makePublic();
+    return `https://storage.googleapis.com/${bucket.name}/${filePath}`;
+  } catch {
+    return '';
+  }
 }
 
 async function rewriteWithGemini(item, apiKey) {
   const fallback = {
     title: item.title,
-    subtitle: `Cobertura ${item.topic} — Fonte: ${item.sourceName}`,
-    category: item.topic,
+    subtitle: `Cobertura ${item.category} — Fonte: ${item.sourceName}`,
+    category: item.category,
     author: `Redação Auto • ${item.sourceName}`,
     content: `${item.description || item.title}\n\nCom informações de ${item.sourceName}.`,
-    imageQuery: item.title.split(' ').slice(0, 5).join(' '),
   };
 
   if (!apiKey) return fallback;
 
   const prompt = `Você é editor do jornal regional "Diário do Ipiranga" (São Paulo).
 Reescreva a notícia abaixo em português do Brasil com texto 100% original (sem copiar frases), tom jornalístico claro e objetivo.
-Responda APENAS um JSON válido com as chaves: "title", "subtitle", "category" (uma de: ${CATEGORIES.join(', ')}), "content" (2 a 3 parágrafos curtos terminando com "Com informações de ${item.sourceName}."), "imageQuery" (2 a 4 palavras em português do assunto principal para buscar uma foto real, ex: "Museu do Ipiranga", "Motocicleta trânsito São Paulo", "Porto de Santos exportação", "Estádio de futebol").
+Responda APENAS um JSON válido com as chaves: "title", "subtitle", "category" (uma de: ${CATEGORIES.join(', ')}), "content" (2 a 3 parágrafos curtos terminando com "Com informações de ${item.sourceName}.").
 
 Título: ${item.title}
 Resumo: ${item.description}
@@ -181,10 +215,9 @@ Fonte: ${item.sourceName}`;
     return {
       title: String(parsed.title || fallback.title).slice(0, 120),
       subtitle: String(parsed.subtitle || fallback.subtitle).slice(0, 180),
-      category: CATEGORIES.includes(parsed.category) ? parsed.category : item.topic,
+      category: CATEGORIES.includes(parsed.category) ? parsed.category : item.category,
       author: `Redação IA • ${item.sourceName}`,
       content: String(parsed.content || fallback.content),
-      imageQuery: String(parsed.imageQuery || fallback.imageQuery),
     };
   } catch {
     return fallback;
@@ -198,13 +231,26 @@ async function main() {
     process.exit(1);
   }
 
+  const serviceAccount = JSON.parse(serviceAccountRaw);
+  const bucketName =
+    process.env.FIREBASE_STORAGE_BUCKET ||
+    `${serviceAccount.project_id}.firebasestorage.app`;
+
   if (!getApps().length) {
-    initializeApp({ credential: cert(JSON.parse(serviceAccountRaw)) });
+    initializeApp({
+      credential: cert(serviceAccount),
+      storageBucket: bucketName,
+    });
   }
   const db = getFirestore();
+  const bucket = getStorage().bucket(bucketName);
   const geminiKey = process.env.GEMINI_API_KEY || '';
 
-  const existingSnap = await db.collection('articles').orderBy('publishedAt', 'desc').limit(100).get();
+  const existingSnap = await db
+    .collection('articles')
+    .orderBy('publishedAt', 'desc')
+    .limit(120)
+    .get();
   const existingUrls = new Set();
   const existingTitles = new Set();
   existingSnap.forEach((doc) => {
@@ -214,34 +260,47 @@ async function main() {
   });
 
   const candidates = [];
-  for (const topic of TOPICS) {
-    const rssUrl = `https://news.google.com/rss/search?q=${encodeURIComponent(topic.query)}&hl=pt-BR&gl=BR&ceid=BR:pt-419`;
-    const res = await fetch(rssUrl);
-    if (!res.ok) continue;
-    const xml = await res.text();
-    const parsed = parseRssItems(xml, topic.category);
-    const firstNew = parsed.find(
-      (item) => !existingUrls.has(item.link) && !existingTitles.has(item.title.toLowerCase())
-    );
-    if (firstNew) candidates.push(firstNew);
+  const pickedCategories = new Set();
+  for (const feed of FEEDS) {
+    if (pickedCategories.has(feed.category)) continue;
+    try {
+      const res = await fetch(feed.url, {
+        headers: { 'User-Agent': 'DiarioDoIpiranga/1.0' },
+      });
+      if (!res.ok) continue;
+      const xml = await res.text();
+      const parsed = parseRssItems(xml, feed);
+      const firstNew = parsed.find(
+        (item) =>
+          !existingUrls.has(item.link) &&
+          !existingTitles.has(item.title.toLowerCase())
+      );
+      if (firstNew) {
+        candidates.push(firstNew);
+        pickedCategories.add(feed.category);
+      }
+    } catch {
+      // Ignora falha pontual de um feed
+    }
   }
 
   let publishedCount = 0;
   for (const item of candidates) {
     if (publishedCount >= MAX_NEW_PER_RUN) break;
-    if (existingUrls.has(item.link) || existingTitles.has(item.title.toLowerCase())) continue;
 
     const rewritten = await rewriteWithGemini(item, geminiKey);
-    const { imageQuery, ...articleData } = rewritten;
-    const ogImg = await tryExtractOgImage(item.link);
-    const topicImg = ogImg ? '' : await searchTopicImage(imageQuery);
+    const realImg = item.rssImage || (await tryExtractOgImage(item.link));
     const imageUrl =
-      ogImg ||
-      topicImg ||
-      pickFallbackImage(articleData.category, articleData.title);
+      realImg ||
+      (await generateArticleImageWithGemini(
+        rewritten.title,
+        rewritten.category,
+        geminiKey,
+        bucket
+      ));
 
     await db.collection('articles').add({
-      ...articleData,
+      ...rewritten,
       imageUrl,
       featured: false,
       publishedAt: new Date().toISOString(),
@@ -253,7 +312,9 @@ async function main() {
 
     existingUrls.add(item.link);
     publishedCount++;
-    console.log(`Publicado: ${rewritten.title}`);
+    console.log(
+      `Publicado [${rewritten.category}] (${imageUrl ? 'com imagem' : 'sem imagem'}): ${rewritten.title}`
+    );
   }
 
   console.log(`Concluído. Novas notícias publicadas: ${publishedCount}`);
