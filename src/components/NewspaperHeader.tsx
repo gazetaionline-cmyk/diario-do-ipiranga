@@ -82,7 +82,7 @@ export function NewspaperHeader({
           {/* Linha 1: Logo pequeno + Nome pequeno + Ações compactas */}
           <div className="flex items-center justify-between gap-1.5 pb-1.5">
             <div className="flex min-w-0 items-center gap-1.5">
-              <IpirangaEmblem className="h-6 w-6 shrink-0 text-[#0f2342]" />
+              <IpirangaEmblem className="h-7 w-auto shrink-0" />
               <h1 className="font-newspaper-title truncate text-lg font-extrabold tracking-tight text-[#0f2342]">
                 {settings.title}
               </h1>
@@ -258,7 +258,7 @@ export function NewspaperHeader({
 
           <div className="py-5 text-center">
             <div className="inline-flex flex-row items-center gap-3.5">
-              <IpirangaEmblem className="h-13 w-13 shrink-0 text-[#0f2342]" />
+              <IpirangaEmblem className="h-14 w-auto shrink-0" />
               <h1 className="font-newspaper-title text-6xl font-extrabold tracking-tight text-[#0f2342]">
                 {settings.title}
               </h1>
