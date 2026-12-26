@@ -135,4 +135,6 @@ export interface Ad {
   paymentId?: string;
   paymentStatus?: string;
   paidAt?: string;
+  slotId?: string;
+  slotLabel?: string;
 }

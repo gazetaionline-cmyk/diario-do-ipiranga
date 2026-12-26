@@ -37,9 +37,16 @@ import { getCroppedImageBlob } from '../utils/imageCrop';
 import { AdSlotCard } from './AdSlotCard';
 import { BUSINESS_SEGMENTS } from './SearchFilterBar';
 
+export interface AdSlotTarget {
+  slotId: string;
+  slotLabel: string;
+  category?: AdCategory;
+}
+
 interface PublishAdModalProps {
   isOpen: boolean;
   initialSizeId?: string;
+  initialSlot?: AdSlotTarget | null;
   settings: NewspaperSettings;
   user: User | null;
   profile: UserProfile | null;
@@ -61,6 +68,7 @@ const AD_CATEGORIES: AdCategory[] = [
 export function PublishAdModal({
   isOpen,
   initialSizeId,
+  initialSlot,
   settings,
   user,
   profile,
@@ -70,7 +78,9 @@ export function PublishAdModal({
   onPublished,
 }: PublishAdModalProps) {
   const [step, setStep] = useState<Step>(1);
-  const [category, setCategory] = useState<AdCategory>('Classificados');
+  const [category, setCategory] = useState<AdCategory>(
+    initialSlot?.category || 'Classificados'
+  );
   const [sizeId, setSizeId] = useState<string>(
     initialSizeId || settings.adSizes[0]?.id || 'small'
   );
@@ -318,6 +328,8 @@ export function PublishAdModal({
         targetStatus: isPaidAd ? targetStatus : undefined,
         moderationNote: modResult.reason,
         couponCode: appliedCoupon?.code,
+        slotId: initialSlot?.slotId,
+        slotLabel: initialSlot?.slotLabel,
         createdAt: now.toISOString(),
         expiresAt: expires.toISOString(),
         category,
@@ -503,25 +515,36 @@ export function PublishAdModal({
               </div>
             )}
 
+            {initialSlot && (
+              <div className="border border-[#0f2342]/25 bg-[#fdfbf3] px-3 py-2 text-xs text-[#0f2342]">
+                Posição reservada na capa:{' '}
+                <strong>{initialSlot.slotLabel}</strong>
+              </div>
+            )}
+
             <div>
               <h3 className="text-xs font-bold uppercase tracking-wider text-stone-700">
                 Categoria do anúncio
               </h3>
               <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
-                {AD_CATEGORIES.map((cat) => (
-                  <button
-                    key={cat}
-                    type="button"
-                    onClick={() => setCategory(cat)}
-                    className={`min-h-[40px] border px-3 py-2 text-xs font-bold uppercase tracking-wider transition ${
-                      category === cat
-                        ? 'border-2 border-[#0f2342] bg-[#0f2342] text-[#fdfbf3]'
-                        : 'border-stone-300 bg-white text-stone-700 hover:border-stone-500'
-                    }`}
-                  >
-                    {cat}
-                  </button>
-                ))}
+                {AD_CATEGORIES.map((cat) => {
+                  const locked = Boolean(initialSlot?.category);
+                  return (
+                    <button
+                      key={cat}
+                      type="button"
+                      disabled={locked && category !== cat}
+                      onClick={() => setCategory(cat)}
+                      className={`min-h-[40px] border px-3 py-2 text-xs font-bold uppercase tracking-wider transition ${
+                        category === cat
+                          ? 'border-2 border-[#0f2342] bg-[#0f2342] text-[#fdfbf3]'
+                          : 'border-stone-300 bg-white text-stone-700 hover:border-stone-500 disabled:opacity-40'
+                      }`}
+                    >
+                      {cat}
+                    </button>
+                  );
+                })}
               </div>
               {isEligibleForFree && (
                 <p className="mt-1.5 text-xs font-semibold text-emerald-700">

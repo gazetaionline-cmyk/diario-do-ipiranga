@@ -184,12 +184,19 @@ export function AdvertiserDashboard({
                     <span className="rounded bg-[#0f2342]/10 px-1.5 py-0.5 text-[#0f2342]">
                       {sizeName}
                     </span>
+                    {ad.slotLabel && (
+                      <span className="rounded bg-amber-100 px-1.5 py-0.5 text-amber-900">
+                        {ad.slotLabel}
+                      </span>
+                    )}
                     <span
                       className={`rounded px-1.5 py-0.5 ${
                         ad.status === 'active'
                           ? 'bg-emerald-100 text-emerald-800'
                           : ad.status === 'pending_review'
                           ? 'bg-purple-100 text-purple-900'
+                          : ad.status === 'pending_payment'
+                          ? 'bg-sky-100 text-sky-900'
                           : ad.status === 'paused'
                           ? 'bg-amber-100 text-amber-800'
                           : 'bg-stone-200 text-stone-700'
@@ -199,6 +206,8 @@ export function AdvertiserDashboard({
                         ? 'Ativo'
                         : ad.status === 'pending_review'
                         ? 'Em análise'
+                        : ad.status === 'pending_payment'
+                        ? 'Aguardando Pix'
                         : ad.status === 'paused'
                         ? 'Pausado'
                         : 'Expirado'}
@@ -245,7 +254,9 @@ export function AdvertiserDashboard({
                 >
                   <Pencil className="h-3.5 w-3.5" /> Editar
                 </button>
-                {ad.status !== 'expired' && ad.status !== 'pending_review' && (
+                {ad.status !== 'expired' &&
+                  ad.status !== 'pending_review' &&
+                  ad.status !== 'pending_payment' && (
                   <button
                     type="button"
                     onClick={() => handleToggleStatus(ad)}

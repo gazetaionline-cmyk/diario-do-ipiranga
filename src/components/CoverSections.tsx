@@ -1,13 +1,29 @@
 import { Building2, Car, Home, Newspaper, PlusCircle, Tag } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import type { Ad, AdSizeConfig, CoverLimitsConfig } from '../types/newspaper';
+import type { Ad, AdCategory, AdSizeConfig, CoverLimitsConfig } from '../types/newspaper';
 import { AdSlotCard } from './AdSlotCard';
+import type { AdSlotTarget } from './PublishAdModal';
 import {
   INITIAL_FILTERS,
   SearchFilterBar,
   filterAdsBySection,
   type AdFiltersState,
 } from './SearchFilterBar';
+
+export function findAdForCoverSlot(
+  ads: Ad[],
+  slotId: string,
+  fallbackCategory?: AdCategory,
+  fallbackIndex = 0
+): Ad | undefined {
+  const exact = ads.find((a) => a.slotId === slotId);
+  if (exact) return exact;
+  if (!fallbackCategory) return undefined;
+  const legacyPool = ads.filter(
+    (a) => !a.slotId && (a.category || 'Classificados') === fallbackCategory
+  );
+  return legacyPool[fallbackIndex];
+}
 
 export type PortalSection =
   | 'Capa'
@@ -23,7 +39,7 @@ interface CoverCommercialBlocksProps {
   smallSize: AdSizeConfig;
   mediumSize: AdSizeConfig;
   coverLimits?: CoverLimitsConfig;
-  onPublishHere: (sizeId?: string) => void;
+  onPublishHere: (sizeId?: string, slot?: AdSlotTarget) => void;
   onSelectAd?: (ad: Ad) => void;
   onSelectSection: (section: PortalSection) => void;
 }
@@ -46,15 +62,11 @@ export function CoverCommercialBlocks({
   const imoveisLimit = coverLimits?.imoveisCount ?? 2;
   const guiaLimit = coverLimits?.guiaCount ?? 2;
 
-  const classifiedAds = ads
-    .filter((a) => (a.category || 'Classificados') === 'Classificados')
-    .slice(0, classifiedsLimit);
-  const autoAds = ads.filter((a) => a.category === 'Autos').slice(0, autosLimit);
   const imoveisAds = ads
-    .filter((a) => a.category === 'Imóveis')
+    .filter((a) => a.slotId?.startsWith('capa-imoveis-') || (!a.slotId && a.category === 'Imóveis'))
     .slice(0, imoveisLimit);
   const guiaAds = ads
-    .filter((a) => a.category === 'Guia Comercial')
+    .filter((a) => a.slotId?.startsWith('capa-guia-') || (!a.slotId && a.category === 'Guia Comercial'))
     .slice(0, guiaLimit);
 
   return (
@@ -84,7 +96,9 @@ export function CoverCommercialBlocks({
         {classifiedsLimit > 0 && (
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-4">
             {Array.from({ length: classifiedsLimit }, (_, idx) => {
-              const ad = classifiedAds[idx];
+              const slotId = `capa-classificados-${idx + 1}`;
+              const slotLabel = `Capa • Classificados Posição ${idx + 1}`;
+              const ad = findAdForCoverSlot(ads, slotId, 'Classificados', idx);
               const isHeroBox = idx === 0;
               const slotSize = ad
                 ? sizeMap.get(ad.sizeId) || (isHeroBox ? mediumSize : smallSize)
@@ -94,13 +108,19 @@ export function CoverCommercialBlocks({
 
               return (
                 <div
-                  key={ad ? ad.id : `classified-slot-${idx}`}
+                  key={ad ? ad.id : slotId}
                   className={isHeroBox ? 'sm:col-span-2' : 'col-span-1'}
                 >
                   <AdSlotCard
                     ad={ad}
                     sizeConfig={slotSize}
-                    onPublishHere={(sizeId) => onPublishHere(sizeId)}
+                    onPublishHere={(sizeId) =>
+                      onPublishHere(sizeId, {
+                        slotId,
+                        slotLabel,
+                        category: 'Classificados',
+                      })
+                    }
                     onSelectAd={onSelectAd}
                   />
                 </div>
@@ -134,13 +154,21 @@ export function CoverCommercialBlocks({
         {autosLimit > 0 && (
           <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
             {Array.from({ length: autosLimit }, (_, idx) => {
-              const ad = autoAds[idx];
+              const slotId = `capa-autos-${idx + 1}`;
+              const slotLabel = `Capa • Autos Posição ${idx + 1}`;
+              const ad = findAdForCoverSlot(ads, slotId, 'Autos', idx);
               return (
                 <AdSlotCard
-                  key={ad ? ad.id : `auto-slot-${idx}`}
+                  key={ad ? ad.id : slotId}
                   ad={ad}
                   sizeConfig={ad ? sizeMap.get(ad.sizeId) || smallSize : smallSize}
-                  onPublishHere={(sizeId) => onPublishHere(sizeId)}
+                  onPublishHere={(sizeId) =>
+                    onPublishHere(sizeId, {
+                      slotId,
+                      slotLabel,
+                      category: 'Autos',
+                    })
+                  }
                   onSelectAd={onSelectAd}
                 />
               );
@@ -185,7 +213,13 @@ export function CoverCommercialBlocks({
           )}
           <button
             type="button"
-            onClick={() => onPublishHere(mediumSize.id)}
+            onClick={() =>
+              onPublishHere(mediumSize.id, {
+                slotId: `capa-imoveis-${imoveisAds.length + 1}`,
+                slotLabel: 'Capa • Imóveis no Ipiranga',
+                category: 'Imóveis',
+              })
+            }
             className="mt-4 inline-flex min-h-[40px] items-center gap-1.5 bg-[#0f2342] px-4 py-2 text-xs font-bold uppercase tracking-wider text-[#fdfbf3] transition hover:bg-amber-700"
           >
             <PlusCircle className="h-3.5 w-3.5" />
@@ -227,7 +261,13 @@ export function CoverCommercialBlocks({
           )}
           <button
             type="button"
-            onClick={() => onPublishHere(smallSize.id)}
+            onClick={() =>
+              onPublishHere(smallSize.id, {
+                slotId: `capa-guia-${guiaAds.length + 1}`,
+                slotLabel: 'Capa • Guia Comercial',
+                category: 'Guia Comercial',
+              })
+            }
             className="mt-4 inline-flex min-h-[40px] items-center gap-1.5 bg-[#0f2342] px-4 py-2 text-xs font-bold uppercase tracking-wider text-[#fdfbf3] transition hover:bg-amber-700"
           >
             <PlusCircle className="h-3.5 w-3.5" />

@@ -10,12 +10,13 @@ import { AuthModal } from './components/AuthModal';
 import {
   CoverCommercialBlocks,
   SectionLanding,
+  findAdForCoverSlot,
   type PortalSection,
 } from './components/CoverSections';
 import { CoverStatsBar } from './components/CoverStatsBar';
 import { NewsArchiveSection } from './components/NewsArchiveSection';
 import { NewspaperHeader } from './components/NewspaperHeader';
-import { PublishAdModal } from './components/PublishAdModal';
+import { PublishAdModal, type AdSlotTarget } from './components/PublishAdModal';
 import { SubmitArticleModal } from './components/SubmitArticleModal';
 import { WeatherHoroscopeBar } from './components/WeatherHoroscopeBar';
 import { DEFAULT_SETTINGS } from './data/defaults';
@@ -60,6 +61,7 @@ export function App() {
   const [publishInitialSizeId, setPublishInitialSizeId] = useState<
     string | undefined
   >(undefined);
+  const [publishSlot, setPublishSlot] = useState<AdSlotTarget | null>(null);
   const [toastMessage, setToastMessage] = useState('');
   const [coverViews, setCoverViews] = useState(0);
 
@@ -198,8 +200,9 @@ export function App() {
     incrementArticleViews(article.id);
   };
 
-  const openPublishModal = (sizeId?: string) => {
+  const openPublishModal = (sizeId?: string, slot?: AdSlotTarget) => {
     setPublishInitialSizeId(sizeId);
+    setPublishSlot(slot || null);
     setPublishModalOpen(true);
   };
 
@@ -241,8 +244,14 @@ export function App() {
     return ads
       .filter((ad) => ad.status === 'active')
       .sort((a, b) => {
+        // 1º Pagos na frente de gratuitos/cupom 100%
+        const paidA = a.pricePaid > 0 ? 1 : 0;
+        const paidB = b.pricePaid > 0 ? 1 : 0;
+        if (paidB !== paidA) return paidB - paidA;
+        // 2º Maior formato primeiro (Meia Página > Destaque > Compacto)
         const rankDiff = (sizeRank[b.sizeId] || 1) - (sizeRank[a.sizeId] || 1);
         if (rankDiff !== 0) return rankDiff;
+        // 3º Mais recentes primeiro
         return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
       });
   }, [ads]);
@@ -281,7 +290,10 @@ export function App() {
   const smallSize = settings.adSizes[0];
   const mediumSize = settings.adSizes[1] || settings.adSizes[0];
 
-  const featuredAd = activeAds[0];
+  const topSlot1Ad =
+    findAdForCoverSlot(activeAds, 'capa-topo-1') ||
+    activeAds.find((a) => !a.slotId);
+  const topSlot2Ad = findAdForCoverSlot(activeAds, 'capa-topo-2');
 
   const isAdminUser =
     user?.email?.toLowerCase() === 'gazetai.online@gmail.com';
@@ -440,25 +452,38 @@ export function App() {
                 </div>
               )}
 
-              {/* Coluna lateral direita: Anúncio em destaque ou CTA */}
+              {/* Coluna lateral direita: Posições fixas da capa */}
               <div className="flex flex-col gap-4">
-                {featuredAd ? (
-                  <AdSlotCard
-                    ad={featuredAd}
-                    sizeConfig={sizeMap.get(featuredAd.sizeId) || mediumSize}
-                    onPublishHere={openPublishModal}
-                    onSelectAd={handleOpenAd}
-                  />
-                ) : (
-                  <AdSlotCard
-                    sizeConfig={mediumSize}
-                    onPublishHere={openPublishModal}
-                  />
-                )}
+                <AdSlotCard
+                  ad={topSlot1Ad}
+                  sizeConfig={
+                    topSlot1Ad
+                      ? sizeMap.get(topSlot1Ad.sizeId) || mediumSize
+                      : mediumSize
+                  }
+                  onPublishHere={(sizeId) =>
+                    openPublishModal(sizeId, {
+                      slotId: 'capa-topo-1',
+                      slotLabel: 'Capa • Lateral Superior',
+                    })
+                  }
+                  onSelectAd={handleOpenAd}
+                />
 
                 <AdSlotCard
-                  sizeConfig={smallSize}
-                  onPublishHere={openPublishModal}
+                  ad={topSlot2Ad}
+                  sizeConfig={
+                    topSlot2Ad
+                      ? sizeMap.get(topSlot2Ad.sizeId) || smallSize
+                      : smallSize
+                  }
+                  onPublishHere={(sizeId) =>
+                    openPublishModal(sizeId, {
+                      slotId: 'capa-topo-2',
+                      slotLabel: 'Capa • Lateral Inferior',
+                    })
+                  }
+                  onSelectAd={handleOpenAd}
                 />
               </div>
             </section>
@@ -597,6 +622,7 @@ export function App() {
         <PublishAdModal
           isOpen={publishModalOpen}
           initialSizeId={publishInitialSizeId}
+          initialSlot={publishSlot}
           settings={settings}
           user={user}
           profile={userProfile}
