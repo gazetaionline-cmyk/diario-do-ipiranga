@@ -1,4 +1,13 @@
-import { Eye, Megaphone, MessageCircle, PlusCircle } from 'lucide-react';
+import {
+  AtSign,
+  Eye,
+  Globe,
+  Megaphone,
+  MessageCircle,
+  Phone,
+  PlayCircle,
+  PlusCircle,
+} from 'lucide-react';
 import type { Ad, AdSizeConfig } from '../types/newspaper';
 
 interface AdSlotCardProps {
@@ -86,11 +95,62 @@ export function AdSlotCard({
       </div>
 
       <div className="mt-3 flex items-center justify-between gap-2 border-t border-[#0f2342]/15 pt-2">
-        <span className="truncate text-xs font-bold text-[#0f2342]">
-          {typeof ad.price === 'number' && ad.price > 0
-            ? `R$ ${ad.price.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`
-            : ad.location || 'Ver detalhes →'}
-        </span>
+        <div className="flex min-w-0 items-center gap-2">
+          {typeof ad.price === 'number' && ad.price > 0 && (
+            <span className="truncate text-xs font-bold text-[#0f2342]">
+              R$ {ad.price.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+            </span>
+          )}
+          <div className="flex items-center gap-1.5 text-[#334e68]">
+            {ad.contact?.trim() && (
+              <span
+                title="Telefone / Contato disponível"
+                className="inline-flex items-center"
+              >
+                <Phone className="h-3.5 w-3.5" />
+              </span>
+            )}
+            {ad.whatsapp?.trim() && (
+              <span
+                title="WhatsApp disponível"
+                className="inline-flex items-center text-emerald-700"
+              >
+                <MessageCircle className="h-3.5 w-3.5" />
+              </span>
+            )}
+            {ad.websiteUrl?.trim() && (
+              <span title="Site disponível" className="inline-flex items-center">
+                <Globe className="h-3.5 w-3.5" />
+              </span>
+            )}
+            {ad.instagram?.trim() && (
+              <span
+                title="Instagram disponível"
+                className="inline-flex items-center"
+              >
+                <AtSign className="h-3.5 w-3.5" />
+              </span>
+            )}
+            {ad.youtubeUrl?.trim() && (
+              <span
+                title="Vídeo disponível"
+                className="inline-flex items-center text-red-700"
+              >
+                <PlayCircle className="h-3.5 w-3.5" />
+              </span>
+            )}
+            {!(typeof ad.price === 'number' && ad.price > 0) &&
+              !ad.contact?.trim() &&
+              !ad.whatsapp?.trim() &&
+              !ad.websiteUrl?.trim() &&
+              !ad.instagram?.trim() &&
+              !ad.youtubeUrl?.trim() && (
+                <span className="text-xs font-bold text-[#0f2342]">
+                  Ver detalhes →
+                </span>
+              )}
+          </div>
+        </div>
         <span
           className="inline-flex shrink-0 items-center gap-2 text-[10px] font-medium text-[#627d98]"
           title="Visualizações e cliques no WhatsApp"
