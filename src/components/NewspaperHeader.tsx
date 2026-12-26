@@ -83,6 +83,10 @@ export function NewspaperHeader({
           <div className="flex items-center justify-between gap-1.5 pb-1.5">
             <div className="flex min-w-0 items-center gap-1.5">
               <IpirangaEmblem className="h-7 w-auto shrink-0" />
+              <span
+                aria-hidden="true"
+                className="h-5 w-[1.5px] shrink-0 bg-[#0f2342]"
+              />
               <h1 className="font-newspaper-title truncate text-lg font-extrabold tracking-tight text-[#0f2342]">
                 {settings.title}
               </h1>
@@ -256,16 +260,52 @@ export function NewspaperHeader({
             </div>
           </div>
 
-          <div className="py-5 text-center">
-            <div className="inline-flex flex-row items-center gap-3.5">
-              <IpirangaEmblem className="h-14 w-auto shrink-0" />
-              <h1 className="font-newspaper-title text-6xl font-extrabold tracking-tight text-[#0f2342]">
-                {settings.title}
-              </h1>
+          <div className="relative overflow-hidden py-5 text-center sm:py-7">
+            {/* Marcas d'água sépia nas laterais (desktop) */}
+            <img
+              src="/watermark-trees.png"
+              alt=""
+              aria-hidden="true"
+              className="pointer-events-none absolute bottom-0 left-0 hidden h-20 w-auto select-none opacity-55 md:block lg:h-24"
+            />
+            <img
+              src="/watermark-museum.png"
+              alt=""
+              aria-hidden="true"
+              className="pointer-events-none absolute bottom-0 right-0 hidden h-24 w-auto select-none opacity-60 md:block lg:h-28"
+            />
+
+            <div className="relative z-10 inline-flex max-w-full flex-row items-center justify-center gap-4 sm:gap-5">
+              <IpirangaEmblem className="h-20 w-auto shrink-0 sm:h-24" />
+              <span
+                aria-hidden="true"
+                className="my-1.5 w-[2px] self-stretch bg-[#0f2342]"
+              />
+              <div className="text-left">
+                <h1 className="font-newspaper-title text-4xl font-extrabold leading-none tracking-tight text-[#0f2342] md:text-5xl lg:text-6xl">
+                  {settings.title}
+                </h1>
+                <p className="font-newspaper-body mt-1.5 text-sm italic text-[#1e3a5f] md:text-base">
+                  {settings.subtitle}
+                </p>
+                <div className="mt-2 flex justify-center">
+                  <svg
+                    viewBox="0 0 260 14"
+                    fill="none"
+                    xmlns="http://www.w3.org/2000/svg"
+                    aria-hidden="true"
+                    className="h-3 w-48 sm:w-56"
+                  >
+                    <path
+                      d="M4 11C72 3.5 188 3.5 256 10.5"
+                      stroke="#f59e0b"
+                      strokeWidth="4.5"
+                      strokeLinecap="round"
+                    />
+                  </svg>
+                </div>
+              </div>
             </div>
-            <p className="font-newspaper-body mt-2 text-base italic text-[#334e68]">
-              {settings.subtitle}
-            </p>
           </div>
         </div>
 
