@@ -86,8 +86,10 @@ export function AdSlotCard({
       </div>
 
       <div className="mt-3 flex items-center justify-between gap-2 border-t border-[#0f2342]/15 pt-2">
-        <span className="truncate text-xs font-semibold text-amber-900">
-          {ad.contact || ''}
+        <span className="truncate text-xs font-bold text-[#0f2342]">
+          {typeof ad.price === 'number' && ad.price > 0
+            ? `R$ ${ad.price.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`
+            : ad.location || 'Ver detalhes →'}
         </span>
         <span
           className="inline-flex shrink-0 items-center gap-2 text-[10px] font-medium text-[#627d98]"
