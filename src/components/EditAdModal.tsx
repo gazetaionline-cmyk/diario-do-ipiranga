@@ -1,8 +1,10 @@
-import { Loader2, Save, X } from 'lucide-react';
-import { useState } from 'react';
+import { ImagePlus, Loader2, Save, X } from 'lucide-react';
+import { useCallback, useState } from 'react';
+import Cropper, { type Area } from 'react-easy-crop';
 import { reviewAdSubmission } from '../services/moderationService';
-import { updateAdContent } from '../services/newspaperService';
+import { updateAdContent, uploadAdImage } from '../services/newspaperService';
 import type { Ad, NewspaperSettings } from '../types/newspaper';
+import { compressImageFile, getCroppedImageBlob } from '../utils/imageCrop';
 import { BUSINESS_SEGMENTS } from './SearchFilterBar';
 
 interface EditAdModalProps {
@@ -56,9 +58,78 @@ export function EditAdModal({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
+  // Edição da imagem principal (cropper na proporção padrão do formato)
+  const [rawNewImageUrl, setRawNewImageUrl] = useState('');
+  const [crop, setCrop] = useState({ x: 0, y: 0 });
+  const [zoom, setZoom] = useState(1);
+  const [croppedAreaPixels, setCroppedAreaPixels] = useState<Area | null>(null);
+
+  // Edição da galeria extra (Autos e Imóveis — até 3 extras = 4 fotos no total)
+  const [existingGalleryUrls, setExistingGalleryUrls] = useState<string[]>(
+    ad?.galleryUrls || []
+  );
+  const [newExtraPhotos, setNewExtraPhotos] = useState<
+    Array<{ blob: Blob; previewUrl: string }>
+  >([]);
+
+  const onCropComplete = useCallback((_: Area, areaPixels: Area) => {
+    setCroppedAreaPixels(areaPixels);
+  }, []);
+
   if (!ad) return null;
 
   const category = ad.category || 'Classificados';
+  const sizeConfig =
+    settings.adSizes.find((s) => s.id === ad.sizeId) || settings.adSizes[0];
+  const supportsMultiPhotos = category === 'Autos' || category === 'Imóveis';
+  const MAX_EXTRA_PHOTOS = 3;
+  const totalExtraCount = existingGalleryUrls.length + newExtraPhotos.length;
+
+  const handleReplaceCoverFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (rawNewImageUrl) URL.revokeObjectURL(rawNewImageUrl);
+    setRawNewImageUrl(URL.createObjectURL(file));
+    setCrop({ x: 0, y: 0 });
+    setZoom(1);
+  };
+
+  const handleCancelNewCover = () => {
+    if (rawNewImageUrl) URL.revokeObjectURL(rawNewImageUrl);
+    setRawNewImageUrl('');
+    setCroppedAreaPixels(null);
+  };
+
+  const handleAddExtraPhotos = async (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const files = Array.from(e.target.files || []);
+    e.target.value = '';
+    if (!files.length) return;
+    const remaining = MAX_EXTRA_PHOTOS - totalExtraCount;
+    if (remaining <= 0) return;
+
+    setError('');
+    try {
+      const processed = await Promise.all(
+        files.slice(0, remaining).map(async (file) => {
+          const blob = await compressImageFile(file);
+          return {
+            blob,
+            previewUrl: URL.createObjectURL(blob),
+          };
+        })
+      );
+      setNewExtraPhotos((prev) => [...prev, ...processed]);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Erro ao processar as fotos adicionais.'
+      );
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -79,10 +150,36 @@ export function EditAdModal({
 
       const parsedPrice = Number(priceInput.replace(',', '.'));
 
+      let nextImageUrl = ad.imageUrl;
+      if (rawNewImageUrl && croppedAreaPixels && sizeConfig) {
+        const croppedBlob = await getCroppedImageBlob(
+          rawNewImageUrl,
+          croppedAreaPixels,
+          sizeConfig.outputWidthPx,
+          sizeConfig.outputHeightPx
+        );
+        nextImageUrl = await uploadAdImage(croppedBlob, 'anuncio-editado.jpg');
+      }
+
+      let nextGalleryUrls = existingGalleryUrls;
+      if (supportsMultiPhotos && newExtraPhotos.length > 0) {
+        const uploadedExtras = await Promise.all(
+          newExtraPhotos.map((item, idx) =>
+            uploadAdImage(item.blob, `anuncio-extra-edit-${idx + 1}.jpg`)
+          )
+        );
+        nextGalleryUrls = [...existingGalleryUrls, ...uploadedExtras].slice(
+          0,
+          MAX_EXTRA_PHOTOS
+        );
+      }
+
       await updateAdContent(ad.id, {
         advertiserName: advertiserName.trim(),
         title: (modResult.suggestedTitle || title).trim(),
         body: (modResult.suggestedBody || body).trim(),
+        imageUrl: nextImageUrl,
+        ...(supportsMultiPhotos ? { galleryUrls: nextGalleryUrls } : {}),
         price: Number.isFinite(parsedPrice) && parsedPrice > 0 ? parsedPrice : 0,
         location: location.trim(),
         whatsapp: whatsapp.trim(),
@@ -160,6 +257,169 @@ export function EditAdModal({
         )}
 
         <form onSubmit={handleSubmit} className="mt-4 space-y-3">
+          {/* Edição de Imagem Principal e Galeria */}
+          <div className="border border-[#0f2342]/20 bg-white p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <span className="block text-xs font-bold uppercase text-[#0f2342]">
+                  Imagem Principal ({sizeConfig?.name} •{' '}
+                  {sizeConfig?.aspectWidth}:{sizeConfig?.aspectHeight})
+                </span>
+                <span className="text-[11px] text-[#486581]">
+                  Troque a foto e posicione o enquadramento no formato padrão do anúncio.
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                {rawNewImageUrl && (
+                  <button
+                    type="button"
+                    onClick={handleCancelNewCover}
+                    className="border border-stone-300 px-2.5 py-1 text-[11px] font-bold uppercase text-stone-700 hover:border-stone-900"
+                  >
+                    Manter atual
+                  </button>
+                )}
+                <label className="inline-flex cursor-pointer items-center gap-1 bg-[#0f2342] px-2.5 py-1.5 text-[11px] font-bold uppercase text-white hover:bg-amber-700">
+                  <ImagePlus className="h-3.5 w-3.5" />
+                  {rawNewImageUrl ? 'Escolher outra' : 'Trocar imagem'}
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={handleReplaceCoverFile}
+                    className="hidden"
+                  />
+                </label>
+              </div>
+            </div>
+
+            {rawNewImageUrl && sizeConfig ? (
+              <div className="mt-2.5">
+                <div className="relative h-52 w-full overflow-hidden border border-stone-300 bg-stone-200">
+                  <Cropper
+                    image={rawNewImageUrl}
+                    crop={crop}
+                    zoom={zoom}
+                    aspect={sizeConfig.aspectWidth / sizeConfig.aspectHeight}
+                    onCropChange={setCrop}
+                    onZoomChange={setZoom}
+                    onCropComplete={onCropComplete}
+                  />
+                </div>
+                <div className="mt-2 flex items-center gap-3 text-xs text-stone-700">
+                  <span>Zoom:</span>
+                  <input
+                    type="range"
+                    min={1}
+                    max={3}
+                    step={0.05}
+                    value={zoom}
+                    onChange={(e) => setZoom(Number(e.target.value))}
+                    className="w-full accent-amber-700"
+                  />
+                </div>
+              </div>
+            ) : (
+              ad.imageUrl && (
+                <div
+                  className="mt-2.5 max-w-xs overflow-hidden border border-[#0f2342]/20 bg-[#fdfbf3]"
+                  style={{
+                    aspectRatio: sizeConfig
+                      ? `${sizeConfig.aspectWidth} / ${sizeConfig.aspectHeight}`
+                      : '16 / 9',
+                  }}
+                >
+                  <img
+                    src={ad.imageUrl}
+                    alt={ad.title}
+                    className="h-full w-full object-cover"
+                  />
+                </div>
+              )
+            )}
+
+            {supportsMultiPhotos && (
+              <div className="mt-3 border-t border-[#0f2342]/15 pt-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <div className="text-xs font-bold uppercase text-[#0f2342]">
+                      Fotos adicionais ({totalExtraCount}/{MAX_EXTRA_PHOTOS})
+                    </div>
+                    <p className="text-[11px] text-[#486581]">
+                      Adicione ou remova fotos extras do seu anúncio de {category}.
+                    </p>
+                  </div>
+                  {totalExtraCount < MAX_EXTRA_PHOTOS && (
+                    <label className="inline-flex shrink-0 cursor-pointer items-center gap-1 bg-stone-900 px-2.5 py-1.5 text-[11px] font-bold uppercase text-white hover:bg-amber-700">
+                      <ImagePlus className="h-3.5 w-3.5" />
+                      Adicionar
+                      <input
+                        type="file"
+                        accept="image/*"
+                        multiple
+                        onChange={handleAddExtraPhotos}
+                        className="hidden"
+                      />
+                    </label>
+                  )}
+                </div>
+
+                {totalExtraCount > 0 && (
+                  <div className="mt-2 grid grid-cols-3 gap-2">
+                    {existingGalleryUrls.map((url, idx) => (
+                      <div
+                        key={`existing-${url}-${idx}`}
+                        className="relative aspect-4/3 overflow-hidden border border-stone-300 bg-stone-100"
+                      >
+                        <img
+                          src={url}
+                          alt={`Foto extra ${idx + 2}`}
+                          className="h-full w-full object-cover"
+                        />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setExistingGalleryUrls((prev) =>
+                              prev.filter((_, i) => i !== idx)
+                            )
+                          }
+                          className="absolute right-1 top-1 rounded-full bg-black/70 p-1 text-white hover:bg-red-700"
+                          aria-label={`Remover foto extra ${idx + 2}`}
+                        >
+                          <X className="h-3 w-3" />
+                        </button>
+                      </div>
+                    ))}
+                    {newExtraPhotos.map((item, idx) => (
+                      <div
+                        key={item.previewUrl}
+                        className="relative aspect-4/3 overflow-hidden border border-amber-500 bg-stone-100"
+                      >
+                        <img
+                          src={item.previewUrl}
+                          alt={`Nova foto extra ${idx + 1}`}
+                          className="h-full w-full object-cover"
+                        />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setNewExtraPhotos((prev) => {
+                              URL.revokeObjectURL(item.previewUrl);
+                              return prev.filter((_, i) => i !== idx);
+                            })
+                          }
+                          className="absolute right-1 top-1 rounded-full bg-black/70 p-1 text-white hover:bg-red-700"
+                          aria-label="Remover nova foto"
+                        >
+                          <X className="h-3 w-3" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
               <label className="block text-xs font-bold uppercase text-[#0f2342]">

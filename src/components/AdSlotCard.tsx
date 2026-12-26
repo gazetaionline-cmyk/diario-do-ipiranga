@@ -64,12 +64,6 @@ export function AdSlotCard({
     );
   }
 
-  const imageHeightClass = isLarge
-    ? 'h-48 sm:h-56'
-    : isSmall
-    ? 'h-32 sm:h-36'
-    : 'h-40 sm:h-44';
-
   const cardPaddingClass = isLarge
     ? 'p-3.5'
     : isSmall
@@ -91,43 +85,78 @@ export function AdSlotCard({
           <span className="truncate">{ad.advertiserName}</span>
         </div>
 
-        <div
-          className={`relative w-full overflow-hidden border border-[#0f2342]/20 bg-[#fdfbf3] ${imageHeightClass}`}
-        >
-          <img
-            src={ad.imageUrl}
-            alt={ad.title}
-            className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.02]"
-          />
-          {ad.galleryUrls && ad.galleryUrls.length > 0 && (
-            <span
-              className="absolute bottom-1.5 right-1.5 inline-flex items-center gap-1 rounded bg-[#0f2342]/85 px-1.5 py-0.5 text-[10px] font-bold text-[#fdfbf3] backdrop-blur-xs"
-              title={`${1 + ad.galleryUrls.length} fotos`}
+        {isSmall ? (
+          <div className="flex items-start gap-2.5">
+            <div
+              className="relative w-24 shrink-0 overflow-hidden border border-[#0f2342]/20 bg-[#fdfbf3] sm:w-28"
+              style={{
+                aspectRatio: `${sizeConfig.aspectWidth} / ${sizeConfig.aspectHeight}`,
+              }}
             >
-              <Camera className="h-3 w-3" />
-              {1 + ad.galleryUrls.length}
-            </span>
-          )}
-        </div>
+              <img
+                src={ad.imageUrl}
+                alt={ad.title}
+                className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.02]"
+              />
+              {ad.galleryUrls && ad.galleryUrls.length > 0 && (
+                <span
+                  className="absolute bottom-1 right-1 inline-flex items-center gap-0.5 rounded bg-[#0f2342]/85 px-1 py-0.5 text-[9px] font-bold text-[#fdfbf3] backdrop-blur-xs"
+                  title={`${1 + ad.galleryUrls.length} fotos`}
+                >
+                  <Camera className="h-2.5 w-2.5" />
+                  {1 + ad.galleryUrls.length}
+                </span>
+              )}
+            </div>
+            <div className="min-w-0 flex-1">
+              <h3 className="font-newspaper-title text-sm font-bold leading-snug text-[#0f2342] line-clamp-2">
+                {ad.title}
+              </h3>
+              <p className="font-newspaper-body mt-0.5 text-xs leading-snug text-[#1e3a5f] line-clamp-2">
+                {ad.body}
+              </p>
+            </div>
+          </div>
+        ) : (
+          <>
+            <div
+              className="relative w-full overflow-hidden border border-[#0f2342]/20 bg-[#fdfbf3]"
+              style={{
+                aspectRatio: `${sizeConfig.aspectWidth} / ${sizeConfig.aspectHeight}`,
+              }}
+            >
+              <img
+                src={ad.imageUrl}
+                alt={ad.title}
+                className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.02]"
+              />
+              {ad.galleryUrls && ad.galleryUrls.length > 0 && (
+                <span
+                  className="absolute bottom-1.5 right-1.5 inline-flex items-center gap-1 rounded bg-[#0f2342]/85 px-1.5 py-0.5 text-[10px] font-bold text-[#fdfbf3] backdrop-blur-xs"
+                  title={`${1 + ad.galleryUrls.length} fotos`}
+                >
+                  <Camera className="h-3 w-3" />
+                  {1 + ad.galleryUrls.length}
+                </span>
+              )}
+            </div>
 
-        <h3
-          className={`font-newspaper-title mt-2 font-bold leading-snug text-[#0f2342] line-clamp-2 ${
-            isLarge ? 'text-lg' : isSmall ? 'text-sm' : 'text-base'
-          }`}
-        >
-          {ad.title}
-        </h3>
-        <p
-          className={`font-newspaper-body mt-1 leading-relaxed text-[#1e3a5f] ${
-            isLarge
-              ? 'text-sm line-clamp-3'
-              : isSmall
-              ? 'text-xs line-clamp-2'
-              : 'text-xs line-clamp-3'
-          }`}
-        >
-          {ad.body}
-        </p>
+            <h3
+              className={`font-newspaper-title mt-2 font-bold leading-snug text-[#0f2342] line-clamp-2 ${
+                isLarge ? 'text-lg' : 'text-base'
+              }`}
+            >
+              {ad.title}
+            </h3>
+            <p
+              className={`font-newspaper-body mt-1 leading-relaxed text-[#1e3a5f] ${
+                isLarge ? 'text-sm line-clamp-3' : 'text-xs line-clamp-3'
+              }`}
+            >
+              {ad.body}
+            </p>
+          </>
+        )}
       </div>
 
       <div className="mt-3 flex items-center justify-between gap-2 border-t border-[#0f2342]/15 pt-2">

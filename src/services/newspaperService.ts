@@ -292,6 +292,8 @@ export async function updateAdContent(
       | 'body'
       | 'contact'
       | 'advertiserName'
+      | 'imageUrl'
+      | 'galleryUrls'
       | 'price'
       | 'location'
       | 'whatsapp'
