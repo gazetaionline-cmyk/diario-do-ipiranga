@@ -7,6 +7,11 @@ import {
   getArticleWhatsAppUrl,
   shareArticle,
 } from '../utils/shareArticle';
+import {
+  getArticleXShareUrl,
+  X_PROFILE_HANDLE,
+  X_PROFILE_URL,
+} from '../utils/socialLinks';
 
 interface ArticleModalProps {
   article: Article | null;
@@ -106,6 +111,16 @@ export function ArticleModal({ article, onClose }: ArticleModalProps) {
             WhatsApp
           </a>
 
+          <a
+            href={getArticleXShareUrl(article)}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 bg-stone-900 px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-white transition hover:bg-stone-700"
+          >
+            <span className="text-sm leading-none">𝕏</span>
+            Postar no X
+          </a>
+
           <button
             type="button"
             onClick={handleShare}
@@ -132,6 +147,22 @@ export function ArticleModal({ article, onClose }: ArticleModalProps) {
               </>
             )}
           </button>
+        </div>
+
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border border-[#0f2342]/15 bg-[#f5f0e4]/70 px-3 py-2 text-xs text-[#1e3a5f]">
+          <span>
+            Acompanhe as atualizações do bairro em tempo real no{' '}
+            <strong>X</strong>:
+          </span>
+          <a
+            href={X_PROFILE_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 font-bold text-[#0f2342] hover:text-amber-700"
+          >
+            <span>𝕏</span>
+            <span>Seguir {X_PROFILE_HANDLE}</span>
+          </a>
         </div>
 
         {article.sourceUrl && (

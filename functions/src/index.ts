@@ -849,6 +849,7 @@ function buildNewsletterEmailHtml(opts: {
             <tr>
               <td style="background-color:#0f2342;padding:18px 16px;font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:1.6;color:#fdfbf3;text-align:center;">
                 Você está recebendo este e-mail porque se inscreveu na newsletter do Diário do Ipiranga.<br />
+                Siga no X: <a href="https://x.com/diarioipiranga" style="color:#fcd34d;text-decoration:underline;font-weight:bold;">@diarioipiranga</a><br />
                 <a href="${safeUnsubUrl}" style="color:#fdfbf3;text-decoration:underline;display:inline-block;padding:6px 4px;">
                   Cancelar inscrição (descadastrar)
                 </a>
@@ -1221,7 +1222,8 @@ function buildDailyDigestEmailHtml(opts: {
             </tr>
             <tr>
               <td style="background-color:#0f2342;padding:18px 16px;font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:1.6;color:#fdfbf3;text-align:center;">
-                © Diário do Ipiranga — Resumo diário enviado às 8h.<br />
+                © Diário do Ipiranga — Resumo diário de notícias do bairro.<br />
+                Siga no X: <a href="https://x.com/diarioipiranga" style="color:#fcd34d;text-decoration:underline;font-weight:bold;">@diarioipiranga</a><br />
                 <a href="${safeUnsubUrl}" style="color:#fdfbf3;text-decoration:underline;display:inline-block;padding:6px 4px;">
                   Cancelar inscrição (descadastrar)
                 </a>

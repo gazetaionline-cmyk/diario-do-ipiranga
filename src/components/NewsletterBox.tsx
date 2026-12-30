@@ -1,6 +1,7 @@
 import { CheckCircle2, Loader2, Mail } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { subscribeNewsletter } from '../services/newsletterService';
+import { X_PROFILE_HANDLE, X_PROFILE_URL } from '../utils/socialLinks';
 
 export function NewsletterBox() {
   const [name, setName] = useState('');
@@ -57,6 +58,17 @@ export function NewsletterBox() {
               Resumo editorial com os destaques do bairro, eventos e utilidade
               pública. Sem spam — você pode cancelar quando quiser.
             </p>
+            <div className="pt-0.5">
+              <a
+                href={X_PROFILE_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0f2342] underline-offset-2 hover:text-amber-700 hover:underline"
+              >
+                <span>𝕏</span>
+                <span>Siga também no X: {X_PROFILE_HANDLE}</span>
+              </a>
+            </div>
           </div>
 
           <form

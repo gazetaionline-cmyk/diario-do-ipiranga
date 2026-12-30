@@ -15,6 +15,7 @@ import {
 } from './components/CoverSections';
 import { CoverStatsBar } from './components/CoverStatsBar';
 import { NewsArchiveSection } from './components/NewsArchiveSection';
+import { X_PROFILE_HANDLE, X_PROFILE_URL } from './utils/socialLinks';
 import { NewsletterBox } from './components/NewsletterBox';
 import { stripArticleLinkTags } from './components/RichArticleContent';
 import { NewspaperHeader } from './components/NewspaperHeader';
@@ -724,9 +725,20 @@ export function App() {
             © {new Date().getFullYear()} {settings.title} — Todos os direitos
             reservados.
           </span>
-          <span className="font-mono text-[11px] text-[#fdfbf3]/60">
-            Versão v{__APP_VERSION__}
-          </span>
+          <div className="flex flex-wrap items-center gap-4">
+            <a
+              href={X_PROFILE_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 font-semibold text-[#fdfbf3] hover:text-amber-300"
+            >
+              <span>𝕏</span>
+              <span>Siga {X_PROFILE_HANDLE}</span>
+            </a>
+            <span className="font-mono text-[11px] text-[#fdfbf3]/60">
+              Versão v{__APP_VERSION__}
+            </span>
+          </div>
         </div>
       </footer>
 

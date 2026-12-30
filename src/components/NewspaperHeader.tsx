@@ -14,6 +14,7 @@ import type { PortalSection } from './CoverSections';
 import { InstallAppButton } from './InstallAppButton';
 import { IpirangaEmblem } from './IpirangaEmblem';
 import { WeatherIcon } from './WeatherHoroscopeBar';
+import { X_PROFILE_HANDLE, X_PROFILE_URL } from '../utils/socialLinks';
 
 const PORTAL_SECTIONS: PortalSection[] = [
   'Capa',
@@ -155,6 +156,17 @@ export function NewspaperHeader({
                 <WeatherIcon kind={weatherInfo.kind} className="h-3 w-3" />
                 <span>SP {weather.temp}°C</span>
               </span>
+              <span className="text-[#0f2342]/30">•</span>
+              <a
+                href={X_PROFILE_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                title={`Seguir ${X_PROFILE_HANDLE} no X`}
+                className="inline-flex shrink-0 items-center gap-0.5 font-bold text-[#0f2342] hover:text-amber-700"
+              >
+                <span>𝕏</span>
+                <span className="hidden xs:inline">{X_PROFILE_HANDLE}</span>
+              </a>
             </div>
 
             <button
@@ -217,6 +229,16 @@ export function NewspaperHeader({
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#0f2342]/25 pb-2 text-xs uppercase tracking-widest text-[#1e3a5f]">
             <div className="flex flex-wrap items-center gap-3">
               <span>{settings.editionLabel}</span>
+              <span className="text-[#0f2342]/30">•</span>
+              <a
+                href={X_PROFILE_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 font-bold normal-case tracking-normal text-[#0f2342] hover:text-amber-700"
+              >
+                <span>𝕏</span>
+                <span>{X_PROFILE_HANDLE}</span>
+              </a>
             </div>
 
             <div className="flex items-center gap-2">
