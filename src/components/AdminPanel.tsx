@@ -9,21 +9,31 @@ import {
   FileText,
   Loader2,
   LogOut,
+  Mail,
   Megaphone,
   PauseCircle,
   PlayCircle,
   Plus,
   RefreshCw,
   Rss,
+  Send,
   Settings,
   Sparkles,
   Tag,
   Trash2,
   Users,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { auth, isFirebaseConfigured } from '../lib/firebase';
 import {
+  fetchNewsletterSubscribers,
+  sendDailyNewsletterDigest,
+  sendNewsletterCampaign,
+  type NewsletterCampaign,
+  type NewsletterSubscriber,
+} from '../services/newsletterService';
+import {
+  deleteUserProfile,
   getAllUsers,
   setUserBlocked,
   setUserFreeAdsLimit,
@@ -58,7 +68,7 @@ interface AdminPanelProps {
   onRefresh: () => Promise<void>;
 }
 
-type AdminTab = 'articles' | 'feed' | 'ads' | 'users' | 'settings';
+type AdminTab = 'articles' | 'feed' | 'ads' | 'users' | 'newsletter' | 'settings';
 
 const LS_GEMINI_KEY = 'jornal_admin_gemini_key';
 const ADMIN_EMAIL = 'gazetai.online@gmail.com';
@@ -87,6 +97,48 @@ export function AdminPanel({
   const [artImageUrl, setArtImageUrl] = useState('');
   const [artContent, setArtContent] = useState('');
   const [artFeatured, setArtFeatured] = useState(false);
+  const contentTextareaRef = useRef<HTMLTextAreaElement | null>(null);
+
+  const wrapContentWithTag = (
+    tag: 'strong' | 'em' | 'h3' | 'blockquote' | 'link'
+  ) => {
+    const el = contentTextareaRef.current;
+    const defaultPlaceholder =
+      tag === 'link'
+        ? 'https://...'
+        : tag === 'h3'
+        ? 'Subtítulo da seção'
+        : tag === 'blockquote'
+        ? 'Citação em destaque'
+        : 'texto destacado';
+
+    if (!el) {
+      setArtContent((prev) =>
+        `${prev}${prev ? '\n' : ''}<${tag}>${defaultPlaceholder}</${tag}>`
+      );
+      return;
+    }
+
+    const start = el.selectionStart ?? artContent.length;
+    const end = el.selectionEnd ?? artContent.length;
+    const selected = artContent.slice(start, end) || defaultPlaceholder;
+    const isBlock = tag === 'h3' || tag === 'blockquote';
+    const prefix =
+      isBlock && start > 0 && artContent[start - 1] !== '\n' ? '\n' : '';
+    const suffix =
+      isBlock && end < artContent.length && artContent[end] !== '\n' ? '\n' : '';
+
+    const wrapped = `${prefix}<${tag}>${selected}</${tag}>${suffix}`;
+    const next =
+      artContent.slice(0, start) + wrapped + artContent.slice(end);
+    setArtContent(next);
+
+    requestAnimationFrame(() => {
+      el.focus();
+      const innerStart = start + prefix.length + tag.length + 2;
+      el.setSelectionRange(innerStart, innerStart + selected.length);
+    });
+  };
 
   // Form de configurações dinâmicas
   const [draftSettings, setDraftSettings] =
@@ -125,12 +177,59 @@ export function AdminPanel({
   const [newCouponCode, setNewCouponCode] = useState('');
   const [newCouponDiscount, setNewCouponDiscount] = useState('50');
 
+  // Newsletter
+  const [nlSubscribers, setNlSubscribers] = useState<NewsletterSubscriber[]>([]);
+  const [nlCampaigns, setNlCampaigns] = useState<NewsletterCampaign[]>([]);
+  const [nlActiveCount, setNlActiveCount] = useState(0);
+  const [nlPendingCount, setNlPendingCount] = useState(0);
+  const [nlUnsubCount, setNlUnsubCount] = useState(0);
+  const [loadingNewsletter, setLoadingNewsletter] = useState(false);
+  const [nlSubject, setNlSubject] = useState('');
+  const [nlTitle, setNlTitle] = useState('');
+  const [nlContent, setNlContent] = useState('');
+  const [nlTestEmail, setNlTestEmail] = useState(ADMIN_EMAIL);
+  const [sendingNewsletter, setSendingNewsletter] = useState(false);
+
+  const loadNewsletterData = async () => {
+    setLoadingNewsletter(true);
+    try {
+      const data = await fetchNewsletterSubscribers();
+      setNlSubscribers(data.subscribers);
+      setNlCampaigns(data.campaigns);
+      setNlActiveCount(data.activeCount);
+      setNlPendingCount(data.pendingCount || 0);
+      setNlUnsubCount(data.unsubscribedCount);
+    } catch (err) {
+      showMessage(
+        err instanceof Error ? err.message : 'Erro ao carregar newsletter.'
+      );
+    } finally {
+      setLoadingNewsletter(false);
+    }
+  };
+
   useEffect(() => {
     if (tab !== 'users') return;
     setLoadingUsers(true);
-    getAllUsers()
-      .then(setUsersList)
+    Promise.all([
+      getAllUsers(),
+      fetchNewsletterSubscribers().catch(() => null),
+    ])
+      .then(([users, nlData]) => {
+        setUsersList(users);
+        if (nlData) {
+          setNlSubscribers(nlData.subscribers);
+          setNlCampaigns(nlData.campaigns);
+          setNlActiveCount(nlData.activeCount);
+          setNlUnsubCount(nlData.unsubscribedCount);
+        }
+      })
       .finally(() => setLoadingUsers(false));
+  }, [tab]);
+
+  useEffect(() => {
+    if (tab !== 'newsletter') return;
+    void loadNewsletterData();
   }, [tab]);
 
   const showMessage = (msg: string) => {
@@ -452,6 +551,24 @@ export function AdminPanel({
     );
   };
 
+  const handleRemoveUser = async (u: UserProfile) => {
+    if (
+      !window.confirm(
+        `Remover o usuário "${u.displayName}" (${u.email})? O cadastro e o vínculo de CPF serão removidos, mas os anúncios existentes permanecerão intactos.`
+      )
+    ) {
+      return;
+    }
+    try {
+      await deleteUserProfile(u.uid, u.cpf);
+      setUsersList((prev) => prev.filter((item) => item.uid !== u.uid));
+      showMessage(`Usuário ${u.displayName} removido.`);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Erro desconhecido';
+      showMessage(`Erro ao remover usuário: ${msg}`);
+    }
+  };
+
   const handleAddCoupon = () => {
     const code = newCouponCode.trim().toUpperCase();
     const discount = Math.min(100, Math.max(1, Number(newCouponDiscount) || 0));
@@ -553,6 +670,18 @@ export function AdminPanel({
         </button>
         <button
           type="button"
+          onClick={() => setTab('newsletter')}
+          className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold uppercase tracking-wider ${
+            tab === 'newsletter'
+              ? 'bg-stone-900 text-white'
+              : 'border border-stone-300 bg-white text-stone-700'
+          }`}
+        >
+          <Mail className="h-3.5 w-3.5" />
+          Newsletter
+        </button>
+        <button
+          type="button"
           onClick={() => setTab('settings')}
           className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold uppercase tracking-wider ${
             tab === 'settings'
@@ -618,14 +747,62 @@ export function AdminPanel({
               placeholder="URL da imagem (opcional)"
               className="w-full border border-stone-400 bg-white px-3 py-2 text-sm"
             />
-            <textarea
-              rows={5}
-              required
-              value={artContent}
-              onChange={(e) => setArtContent(e.target.value)}
-              placeholder="Corpo da matéria..."
-              className="w-full border border-stone-400 bg-white px-3 py-2 text-sm"
-            />
+            <div className="space-y-1.5">
+              <div className="flex flex-wrap items-center gap-1.5 border border-stone-300 bg-stone-100 px-2 py-1.5">
+                <span className="mr-1 text-[10px] font-bold uppercase tracking-wider text-stone-500">
+                  Formatar:
+                </span>
+                <button
+                  type="button"
+                  onClick={() => wrapContentWithTag('strong')}
+                  className="border border-stone-300 bg-white px-2 py-0.5 text-xs font-bold text-stone-800 hover:border-stone-900"
+                  title="Negrito (<strong>)"
+                >
+                  B
+                </button>
+                <button
+                  type="button"
+                  onClick={() => wrapContentWithTag('em')}
+                  className="border border-stone-300 bg-white px-2 py-0.5 text-xs italic text-stone-800 hover:border-stone-900"
+                  title="Itálico (<em>)"
+                >
+                  I
+                </button>
+                <button
+                  type="button"
+                  onClick={() => wrapContentWithTag('h3')}
+                  className="border border-stone-300 bg-white px-2 py-0.5 text-[11px] font-bold text-stone-800 hover:border-stone-900"
+                  title="Subtítulo (<h3>)"
+                >
+                  H3
+                </button>
+                <button
+                  type="button"
+                  onClick={() => wrapContentWithTag('blockquote')}
+                  className="border border-stone-300 bg-white px-2 py-0.5 text-[11px] font-semibold text-stone-800 hover:border-stone-900"
+                  title="Citação (<blockquote>)"
+                >
+                  Citação
+                </button>
+                <button
+                  type="button"
+                  onClick={() => wrapContentWithTag('link')}
+                  className="border border-stone-300 bg-white px-2 py-0.5 text-[11px] font-semibold text-amber-800 hover:border-amber-800"
+                  title="Link ou vídeo do YouTube (<link>)"
+                >
+                  Link
+                </button>
+              </div>
+              <textarea
+                ref={contentTextareaRef}
+                rows={5}
+                required
+                value={artContent}
+                onChange={(e) => setArtContent(e.target.value)}
+                placeholder="Corpo da matéria... (use a barra acima, tags <strong>, <em>, <h3>, <blockquote>, <link> ou clique em Melhorar com IA)"
+                className="w-full border border-stone-400 bg-white px-3 py-2 text-sm"
+              />
+            </div>
             <label className="flex items-center gap-2 text-xs font-semibold text-stone-700">
               <input
                 type="checkbox"
@@ -1023,6 +1200,14 @@ export function AdminPanel({
               const userAdsCount = ads.filter(
                 (a) => a.ownerUid === u.uid || (u.cpf && a.ownerCpf === u.cpf)
               ).length;
+              const isNewsletterSubscriber = Boolean(
+                u.email &&
+                  nlSubscribers.some(
+                    (s) =>
+                      s.status === 'active' &&
+                      s.email.trim().toLowerCase() === u.email.trim().toLowerCase()
+                  )
+              );
               return (
                 <div
                   key={u.uid}
@@ -1041,6 +1226,15 @@ export function AdminPanel({
                         <span className="font-bold text-stone-900">
                           {u.displayName}
                         </span>
+                        {isNewsletterSubscriber && (
+                          <span
+                            className="inline-flex items-center gap-1 rounded bg-emerald-100 px-2 py-0.5 text-[10px] font-bold uppercase text-emerald-800"
+                            title="Assinante ativo da newsletter"
+                          >
+                            <Check className="h-3 w-3" />
+                            Newsletter
+                          </span>
+                        )}
                         {u.blocked && (
                           <span className="rounded bg-red-100 px-2 py-0.5 text-[10px] font-bold uppercase text-red-800">
                             Bloqueado
@@ -1086,6 +1280,15 @@ export function AdminPanel({
                       }`}
                     >
                       {u.blocked ? 'Desbloquear' : 'Bloquear'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveUser(u)}
+                      className="inline-flex items-center gap-1 border border-red-200 px-3 py-1.5 text-xs font-bold uppercase text-red-700 hover:bg-red-50"
+                      title="Remover cadastro do usuário"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      Remover
                     </button>
                   </div>
                 </div>
@@ -1451,6 +1654,370 @@ export function AdminPanel({
             Salvar Configurações Dinâmicas
           </button>
         </form>
+      )}
+
+      {/* ABA NEWSLETTER */}
+      {tab === 'newsletter' && (
+        <div className="mt-6 grid gap-6 lg:grid-cols-5">
+          <div className="space-y-4 border border-stone-300 bg-[#fbf8f1] p-4 lg:col-span-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="font-newspaper-title text-lg font-bold text-stone-900">
+                  Disparar Newsletter (Resend)
+                </h3>
+                <p className="text-xs text-stone-600">
+                  Envio autenticado por <strong>diariodoipiranga.online</strong> com
+                  link de descadastro automático.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => void loadNewsletterData()}
+                disabled={loadingNewsletter}
+                className="inline-flex items-center gap-1.5 border border-stone-300 bg-white px-3 py-1.5 text-xs font-semibold text-stone-700 hover:border-stone-900"
+              >
+                <RefreshCw
+                  className={`h-3.5 w-3.5 ${loadingNewsletter ? 'animate-spin' : ''}`}
+                />
+                Atualizar
+              </button>
+            </div>
+
+            <div className="grid grid-cols-3 gap-3 text-xs">
+              <div className="border border-emerald-200 bg-emerald-50 p-3">
+                <div className="font-bold uppercase text-emerald-800">
+                  Ativos
+                </div>
+                <div className="mt-1 text-2xl font-bold text-emerald-950">
+                  {nlActiveCount}
+                </div>
+              </div>
+              <div className="border border-amber-200 bg-amber-50 p-3">
+                <div className="font-bold uppercase text-amber-800">
+                  Pendentes
+                </div>
+                <div className="mt-1 text-2xl font-bold text-amber-950">
+                  {nlPendingCount}
+                </div>
+              </div>
+              <div className="border border-stone-200 bg-white p-3">
+                <div className="font-bold uppercase text-stone-600">
+                  Descadastrados
+                </div>
+                <div className="mt-1 text-2xl font-bold text-stone-800">
+                  {nlUnsubCount}
+                </div>
+              </div>
+            </div>
+
+            <div className="border border-amber-300 bg-amber-50 p-3 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div className="font-bold uppercase text-amber-900">
+                    Resumo Automático das 8h (Principais Notícias do Dia)
+                  </div>
+                  <p className="mt-0.5 text-amber-800">
+                    Todo dia às <strong>08:00 (Brasília)</strong> o sistema
+                    monta automaticamente as 5 principais matérias publicadas em
+                    layout adaptado para celular e envia aos inscritos ativos.
+                  </p>
+                </div>
+              </div>
+              <div className="mt-2.5 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  disabled={sendingNewsletter}
+                  onClick={async () => {
+                    if (!nlTestEmail.trim()) {
+                      showMessage('Informe o e-mail de teste abaixo.');
+                      return;
+                    }
+                    setSendingNewsletter(true);
+                    try {
+                      const res = await sendDailyNewsletterDigest(
+                        nlTestEmail.trim()
+                      );
+                      showMessage(
+                        `Resumo do dia (${res.articlesCount} matérias) enviado para ${nlTestEmail.trim()}!`
+                      );
+                    } catch (err) {
+                      showMessage(
+                        err instanceof Error
+                          ? err.message
+                          : 'Erro ao testar resumo do dia.'
+                      );
+                    } finally {
+                      setSendingNewsletter(false);
+                    }
+                  }}
+                  className="inline-flex items-center gap-1.5 border border-amber-800 bg-white px-3 py-1.5 text-xs font-bold uppercase text-amber-900 hover:bg-amber-100 disabled:opacity-60"
+                >
+                  <Mail className="h-3.5 w-3.5" />
+                  Testar Resumo das 8h no meu e-mail
+                </button>
+                <button
+                  type="button"
+                  disabled={sendingNewsletter || nlActiveCount === 0}
+                  onClick={async () => {
+                    if (
+                      !window.confirm(
+                        `Disparar agora o Resumo das Principais Notícias do Dia para ${nlActiveCount} assinante(s) ativo(s)?`
+                      )
+                    ) {
+                      return;
+                    }
+                    setSendingNewsletter(true);
+                    try {
+                      const res = await sendDailyNewsletterDigest();
+                      showMessage(
+                        `Resumo do dia (${res.articlesCount} matérias) disparado para ${res.sentCount} assinante(s)!`
+                      );
+                      await loadNewsletterData();
+                    } catch (err) {
+                      showMessage(
+                        err instanceof Error
+                          ? err.message
+                          : 'Erro ao disparar resumo do dia.'
+                      );
+                    } finally {
+                      setSendingNewsletter(false);
+                    }
+                  }}
+                  className="inline-flex items-center gap-1.5 bg-amber-800 px-3 py-1.5 text-xs font-bold uppercase text-white hover:bg-amber-900 disabled:opacity-50"
+                >
+                  <Send className="h-3.5 w-3.5" />
+                  Disparar Resumo do Dia Agora
+                </button>
+              </div>
+            </div>
+
+            <div className="space-y-3">
+              <div>
+                <label className="mb-1 block text-xs font-bold uppercase text-stone-700">
+                  Assunto do E-mail *
+                </label>
+                <input
+                  type="text"
+                  value={nlSubject}
+                  onChange={(e) => setNlSubject(e.target.value)}
+                  placeholder="Ex.: Destaques da semana no Ipiranga"
+                  className="w-full border border-stone-300 bg-white px-3 py-2 text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-bold uppercase text-stone-700">
+                  Título da Edição *
+                </label>
+                <input
+                  type="text"
+                  value={nlTitle}
+                  onChange={(e) => setNlTitle(e.target.value)}
+                  placeholder="Ex.: Edição #1 — O que aconteceu no bairro"
+                  className="w-full border border-stone-300 bg-white px-3 py-2 text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-bold uppercase text-stone-700">
+                  Conteúdo *
+                </label>
+                <textarea
+                  rows={8}
+                  value={nlContent}
+                  onChange={(e) => setNlContent(e.target.value)}
+                  placeholder="Escreva os parágrafos da newsletter aqui. Separe parágrafos com uma linha em branco."
+                  className="w-full border border-stone-300 bg-white px-3 py-2 text-sm"
+                />
+              </div>
+
+              <div className="border-t border-stone-200 pt-3">
+                <label className="mb-1 block text-xs font-bold uppercase text-stone-700">
+                  E-mail para envio de teste
+                </label>
+                <div className="flex flex-wrap gap-2">
+                  <input
+                    type="email"
+                    value={nlTestEmail}
+                    onChange={(e) => setNlTestEmail(e.target.value)}
+                    placeholder="seuemail@exemplo.com"
+                    className="flex-1 border border-stone-300 bg-white px-3 py-2 text-sm"
+                  />
+                  <button
+                    type="button"
+                    disabled={sendingNewsletter}
+                    onClick={async () => {
+                      if (!nlSubject.trim() || !nlTitle.trim() || !nlContent.trim()) {
+                        showMessage('Preencha assunto, título e conteúdo.');
+                        return;
+                      }
+                      if (!nlTestEmail.trim()) {
+                        showMessage('Informe um e-mail para o teste.');
+                        return;
+                      }
+                      setSendingNewsletter(true);
+                      try {
+                        await sendNewsletterCampaign({
+                          subject: nlSubject.trim(),
+                          title: nlTitle.trim(),
+                          content: nlContent.trim(),
+                          testEmail: nlTestEmail.trim(),
+                        });
+                        showMessage(`E-mail de teste enviado para ${nlTestEmail.trim()}!`);
+                      } catch (err) {
+                        showMessage(
+                          err instanceof Error ? err.message : 'Erro no envio de teste.'
+                        );
+                      } finally {
+                        setSendingNewsletter(false);
+                      }
+                    }}
+                    className="inline-flex items-center gap-1.5 border border-stone-900 bg-white px-4 py-2 text-xs font-bold uppercase tracking-wider text-stone-900 hover:bg-stone-100 disabled:opacity-60"
+                  >
+                    {sendingNewsletter ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Mail className="h-3.5 w-3.5" />
+                    )}
+                    Enviar Teste
+                  </button>
+                </div>
+              </div>
+
+              <div className="pt-2">
+                <button
+                  type="button"
+                  disabled={sendingNewsletter || nlActiveCount === 0}
+                  onClick={async () => {
+                    if (!nlSubject.trim() || !nlTitle.trim() || !nlContent.trim()) {
+                      showMessage('Preencha assunto, título e conteúdo.');
+                      return;
+                    }
+                    if (
+                      !window.confirm(
+                        `Confirmar disparo desta newsletter para ${nlActiveCount} assinante(s) ativo(s)?`
+                      )
+                    ) {
+                      return;
+                    }
+                    setSendingNewsletter(true);
+                    try {
+                      const res = await sendNewsletterCampaign({
+                        subject: nlSubject.trim(),
+                        title: nlTitle.trim(),
+                        content: nlContent.trim(),
+                      });
+                      showMessage(
+                        `Newsletter disparada com sucesso para ${res.sentCount} assinante(s)!`
+                      );
+                      setNlSubject('');
+                      setNlTitle('');
+                      setNlContent('');
+                      await loadNewsletterData();
+                    } catch (err) {
+                      showMessage(
+                        err instanceof Error ? err.message : 'Erro ao disparar newsletter.'
+                      );
+                    } finally {
+                      setSendingNewsletter(false);
+                    }
+                  }}
+                  className="inline-flex items-center gap-2 bg-stone-900 px-5 py-2.5 text-xs font-bold uppercase tracking-wider text-white hover:bg-amber-700 disabled:opacity-50"
+                >
+                  {sendingNewsletter ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Send className="h-3.5 w-3.5" />
+                  )}
+                  Disparar para {nlActiveCount} inscrito(s)
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div className="space-y-4 lg:col-span-2">
+            <div className="border border-stone-300 bg-white p-4">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-stone-800">
+                Últimos Inscritos ({nlSubscribers.length})
+              </h4>
+              {loadingNewsletter ? (
+                <p className="mt-3 text-xs text-stone-500">Carregando...</p>
+              ) : nlSubscribers.length === 0 ? (
+                <p className="mt-3 text-xs text-stone-500">
+                  Nenhum inscrito ainda. Use o formulário no rodapé do site para
+                  testar.
+                </p>
+              ) : (
+                <div className="mt-3 max-h-64 space-y-2 overflow-y-auto pr-1">
+                  {nlSubscribers.map((sub) => (
+                    <div
+                      key={sub.id}
+                      className="flex items-center justify-between gap-2 border-b border-stone-100 pb-2 text-xs"
+                    >
+                      <div className="min-w-0">
+                        <div className="truncate font-semibold text-stone-900">
+                          {sub.email}
+                        </div>
+                        {sub.name && (
+                          <div className="truncate text-[11px] text-stone-500">
+                            {sub.name}
+                          </div>
+                        )}
+                      </div>
+                      <span
+                        className={`shrink-0 px-2 py-0.5 text-[10px] font-bold uppercase ${
+                          sub.status === 'active'
+                            ? 'bg-emerald-100 text-emerald-800'
+                            : sub.status === 'pending'
+                              ? 'bg-amber-100 text-amber-800'
+                              : 'bg-stone-200 text-stone-600'
+                        }`}
+                      >
+                        {sub.status === 'active'
+                          ? 'Ativo'
+                          : sub.status === 'pending'
+                            ? 'Pendente'
+                            : 'Saiu'}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="border border-stone-300 bg-white p-4">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-stone-800">
+                Histórico de Disparos ({nlCampaigns.length})
+              </h4>
+              {nlCampaigns.length === 0 ? (
+                <p className="mt-3 text-xs text-stone-500">
+                  Nenhuma campanha disparada ainda.
+                </p>
+              ) : (
+                <div className="mt-3 max-h-64 space-y-2 overflow-y-auto pr-1">
+                  {nlCampaigns.map((camp) => (
+                    <div
+                      key={camp.id}
+                      className="border-b border-stone-100 pb-2 text-xs"
+                    >
+                      <div className="font-semibold text-stone-900">
+                        {camp.subject}
+                      </div>
+                      <div className="mt-0.5 flex items-center justify-between text-[11px] text-stone-500">
+                        <span>{camp.sentCount} envio(s)</span>
+                        <span>
+                          {camp.sentAt
+                            ? new Date(camp.sentAt).toLocaleString('pt-BR')
+                            : ''}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
       )}
     </section>
   );

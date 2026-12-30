@@ -46,20 +46,47 @@ service cloud.firestore {
     // Anúncios (leitura pública; criação self-service; métricas públicas; dono edita apenas conteúdo; moderação admin)
     match /ads/{adId} {
       allow read: if true;
-      allow create: if request.resource.data.keys().hasAll([
-        'title', 'body', 'imageUrl', 'sizeId', 'durationId', 'status', 'createdAt', 'expiresAt'
-      ]);
+      allow create: if isAdmin() || (
+        request.auth != null &&
+        request.resource.data.ownerUid == request.auth.uid &&
+        request.resource.data.keys().hasAll([
+          'title', 'body', 'imageUrl', 'sizeId', 'durationId', 'status', 'pricePaid', 'createdAt', 'expiresAt'
+        ]) &&
+        (
+          (request.resource.data.pricePaid == 0 && request.resource.data.status in ['active', 'pending_review']) ||
+          (request.resource.data.pricePaid > 0 && request.resource.data.status == 'pending_payment')
+        )
+      );
       allow update: if isAdmin() ||
         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['views', 'whatsappClicks']) ||
         (
           request.auth != null &&
           request.auth.uid == resource.data.ownerUid &&
+          resource.data.status != 'pending_payment' &&
           !request.resource.data.diff(resource.data).affectedKeys().hasAny([
-            'category', 'sizeId', 'durationId', 'days', 'pricePaid', 'expiresAt', 'ownerUid', 'ownerCpf'
+            'category', 'sizeId', 'durationId', 'days', 'pricePaid', 'expiresAt', 'ownerUid', 'ownerCpf',
+            'paymentId', 'paymentStatus', 'paidAt', 'targetStatus'
           ])
         );
       allow delete: if isAdmin() ||
         (request.auth != null && request.auth.uid == resource.data.ownerUid);
+    }
+
+    // Registros de pagamento Mercado Pago (escrita exclusiva via Cloud Functions Admin SDK)
+    match /payments/{paymentId} {
+      allow read: if isAdmin() || (request.auth != null && resource.data.ownerUid == request.auth.uid);
+      allow write: if false;
+    }
+
+    // Assinantes e campanhas de newsletter (escrita exclusiva via Cloud Functions Admin SDK)
+    match /newsletter_subscribers/{subscriberId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    match /newsletter_campaigns/{campaignId} {
+      allow read: if isAdmin();
+      allow write: if false;
     }
   }
 }

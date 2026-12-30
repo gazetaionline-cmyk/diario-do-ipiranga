@@ -184,7 +184,13 @@ Responda APENAS um JSON válido com as chaves:
 - "title": manchete objetiva (máx 90 caracteres)
 - "subtitle": linha fina / resumo (máx 140 caracteres)
 - "category": uma destas opções exatas: ${categories.join(', ')}
-- "content": matéria completa em 2 a 3 parágrafos curtos, encerrando com "Com informações de ${item.sourceName}."
+- "content": matéria completa em 2 a 4 parágrafos bem estruturados (separados por quebra de linha dupla "\n\n"), encerrando com "Com informações de ${item.sourceName}." (se houver fonte externa). Para deixar a leitura atrativa no estilo jornalístico, formate o texto usando APENAS estas tags permitidas quando fizer sentido (sem exageros):
+  * <h3>Subtítulo curto</h3> em linha própria para dividir seções quando o texto for mais longo
+  * <strong>termo</strong> para destacar nomes, números, datas, decisões ou fatos centrais
+  * <em>termo</em> para ênfase leve ou expressões em outro idioma
+  * <blockquote>citação</blockquote> em linha própria se houver fala ou trecho marcante
+  * <link>url</link> se houver algum link/vídeo do YouTube na notícia base que deva permanecer clicável
+  Não use nenhuma outra tag HTML (como <p>, <br>, <div> ou <span>).
 - "imageQuery": 2 a 4 palavras em português do assunto principal para buscar uma foto real (ex: "Museu do Ipiranga", "Motocicleta trânsito São Paulo")
 
 Notícia base:

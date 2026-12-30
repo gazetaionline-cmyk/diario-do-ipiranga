@@ -1,6 +1,7 @@
-import { Calendar, Eye, PenLine, Search } from 'lucide-react';
+import { Calendar, Check, Eye, PenLine, Search, Share2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { Article } from '../types/newspaper';
+import { shareArticle } from '../utils/shareArticle';
 
 interface NewsArchiveSectionProps {
   articles: Article[];
@@ -48,6 +49,16 @@ export function NewsArchiveSection({
 }: NewsArchiveSectionProps) {
   const [keyword, setKeyword] = useState('');
   const [visibleLimit, setVisibleLimit] = useState(PAGE_SIZE);
+  const [copiedArticleId, setCopiedArticleId] = useState<string | null>(null);
+
+  const handleQuickShare = async (e: React.MouseEvent, art: Article) => {
+    e.stopPropagation();
+    const result = await shareArticle(art);
+    if (result === 'copied') {
+      setCopiedArticleId(art.id);
+      setTimeout(() => setCopiedArticleId(null), 2500);
+    }
+  };
 
   const filtered = useMemo(() => {
     const q = keyword.trim().toLowerCase();
@@ -171,10 +182,31 @@ export function NewsArchiveSection({
                       <span className="truncate font-semibold">
                         Por {art.author}
                       </span>
-                      <span className="inline-flex shrink-0 items-center gap-1 text-[10px] text-[#627d98]">
-                        <Eye className="h-3 w-3" />
-                        {art.views ?? 0}
-                      </span>
+                      <div className="flex shrink-0 items-center gap-2.5">
+                        <span className="inline-flex items-center gap-1 text-[10px] text-[#627d98]">
+                          <Eye className="h-3 w-3" />
+                          {art.views ?? 0}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={(e) => handleQuickShare(e, art)}
+                          className="inline-flex items-center gap-1 rounded border border-[#0f2342]/20 bg-white px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#0f2342] transition hover:border-[#0f2342] hover:bg-[#0f2342] hover:text-[#fdfbf3]"
+                          title="Compartilhar matéria"
+                          aria-label={`Compartilhar ${art.title}`}
+                        >
+                          {copiedArticleId === art.id ? (
+                            <>
+                              <Check className="h-3 w-3 text-emerald-700" />
+                              Copiado!
+                            </>
+                          ) : (
+                            <>
+                              <Share2 className="h-3 w-3" />
+                              Compartilhar
+                            </>
+                          )}
+                        </button>
+                      </div>
                     </div>
                   </article>
                 ))}

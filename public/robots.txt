@@ -1,4 +1,5 @@
 User-agent: *
 Allow: /
+Disallow: /admin
 
-Sitemap: https://igazeta.web.app/sitemap.xml
+Sitemap: https://diariodoipiranga.online/sitemap.xml

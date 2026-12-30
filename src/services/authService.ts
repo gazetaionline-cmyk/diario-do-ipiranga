@@ -1,6 +1,7 @@
 import { GoogleAuthProvider, signInWithPopup, signOut, type User } from 'firebase/auth';
 import {
   collection,
+  deleteDoc,
   doc,
   getDoc,
   getDocs,
@@ -144,4 +145,27 @@ export async function setUserFreeAdsLimit(
   }
 
   await updateDoc(doc(db, 'users', uid), { customFreeAdsLimit });
+}
+
+export async function deleteUserProfile(uid: string, cpf?: string): Promise<void> {
+  if (!isFirebaseConfigured || !db) {
+    try {
+      const raw = localStorage.getItem(LS_PROFILE_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as UserProfile;
+      if (parsed.uid === uid) {
+        localStorage.removeItem(LS_PROFILE_KEY);
+      }
+    } catch {
+      // Ignora
+    }
+    return;
+  }
+
+  await deleteDoc(doc(db, 'users', uid));
+
+  const normalizedCpf = cpf ? normalizeCpf(cpf) : '';
+  if (normalizedCpf) {
+    await deleteDoc(doc(db, 'cpf_registry', normalizedCpf));
+  }
 }

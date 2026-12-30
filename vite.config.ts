@@ -11,4 +11,12 @@ export default defineConfig({
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
   },
+  server: {
+    proxy: {
+      '/api': {
+        target: 'http://127.0.0.1:5001/igazeta/us-central1/api',
+        changeOrigin: true,
+      },
+    },
+  },
 })

@@ -38,7 +38,8 @@ export const DEFAULT_SETTINGS: NewspaperSettings = {
     {
       id: 'large',
       name: 'Capa / Meia Página',
-      description: 'Máxima visibilidade entre as manchetes principais do jornal.',
+      description:
+        'Máxima visibilidade entre as manchetes e destaque na Newsletter diária das 8h.',
       aspectWidth: 21,
       aspectHeight: 9,
       outputWidthPx: 1680,

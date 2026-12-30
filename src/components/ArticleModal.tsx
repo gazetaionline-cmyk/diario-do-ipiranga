@@ -1,5 +1,12 @@
-import { ExternalLink, Eye, X } from 'lucide-react';
+import { Check, Copy, ExternalLink, Eye, MessageCircle, Share2, X } from 'lucide-react';
+import { useState } from 'react';
 import type { Article } from '../types/newspaper';
+import { RichArticleContent } from './RichArticleContent';
+import {
+  copyArticleLink,
+  getArticleWhatsAppUrl,
+  shareArticle,
+} from '../utils/shareArticle';
 
 interface ArticleModalProps {
   article: Article | null;
@@ -7,7 +14,24 @@ interface ArticleModalProps {
 }
 
 export function ArticleModal({ article, onClose }: ArticleModalProps) {
+  const [copied, setCopied] = useState(false);
+
   if (!article) return null;
+
+  const handleShare = async () => {
+    const result = await shareArticle(article);
+    if (result === 'copied') {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2500);
+    }
+  };
+
+  const handleCopy = async () => {
+    if (await copyArticleLink(article)) {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2500);
+    }
+  };
 
   const dateLabel = new Intl.DateTimeFormat('pt-BR', {
     dateStyle: 'long',
@@ -66,14 +90,52 @@ export function ArticleModal({ article, onClose }: ArticleModalProps) {
           </div>
         )}
 
-        <div className="font-newspaper-body mt-5 space-y-4 text-base leading-relaxed text-[#1e3a5f]">
-          {article.content.split('\n').map((paragraph, idx) =>
-            paragraph.trim() ? <p key={idx}>{paragraph}</p> : null
-          )}
+        <RichArticleContent
+          content={article.content}
+          articleTitle={article.title}
+        />
+
+        <div className="mt-6 flex flex-col gap-2.5 border-t border-[#0f2342]/20 pt-4 sm:flex-row sm:flex-wrap">
+          <a
+            href={getArticleWhatsAppUrl(article)}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 bg-emerald-700 px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-white transition hover:bg-emerald-800"
+          >
+            <MessageCircle className="h-4 w-4" />
+            WhatsApp
+          </a>
+
+          <button
+            type="button"
+            onClick={handleShare}
+            className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 border border-[#0f2342] bg-white px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-[#0f2342] transition hover:bg-[#0f2342] hover:text-[#fdfbf3]"
+          >
+            <Share2 className="h-4 w-4" />
+            Compartilhar
+          </button>
+
+          <button
+            type="button"
+            onClick={handleCopy}
+            className="inline-flex min-h-[44px] items-center justify-center gap-2 border border-[#0f2342]/30 bg-white px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-[#0f2342] transition hover:border-[#0f2342]"
+          >
+            {copied ? (
+              <>
+                <Check className="h-4 w-4 text-emerald-700" />
+                Link copiado!
+              </>
+            ) : (
+              <>
+                <Copy className="h-4 w-4" />
+                Copiar link
+              </>
+            )}
+          </button>
         </div>
 
         {article.sourceUrl && (
-          <div className="mt-6 border-t border-[#0f2342]/20 pt-4">
+          <div className="mt-4 pt-2">
             <a
               href={article.sourceUrl}
               target="_blank"

@@ -1,5 +1,5 @@
 import { onAuthStateChanged, type User } from 'firebase/auth';
-import { CheckCircle2, Eye, Loader2 } from 'lucide-react';
+import { CheckCircle2, Eye, Loader2, Share2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AdDetailModal } from './components/AdDetailModal';
 import { AdSlotCard } from './components/AdSlotCard';
@@ -15,6 +15,8 @@ import {
 } from './components/CoverSections';
 import { CoverStatsBar } from './components/CoverStatsBar';
 import { NewsArchiveSection } from './components/NewsArchiveSection';
+import { NewsletterBox } from './components/NewsletterBox';
+import { stripArticleLinkTags } from './components/RichArticleContent';
 import { NewspaperHeader } from './components/NewspaperHeader';
 import { PublishAdModal, type AdSlotTarget } from './components/PublishAdModal';
 import { SubmitArticleModal } from './components/SubmitArticleModal';
@@ -35,7 +37,14 @@ import type {
   NewspaperSettings,
   UserProfile,
 } from './types/newspaper';
-import { updatePageSeo } from './utils/seo';
+import {
+  PUBLIC_BASE_URL,
+  SECTION_TO_PATH,
+  getArticlePath,
+  getSectionFromLocation,
+  updatePageSeo,
+} from './utils/seo';
+import { shareArticle } from './utils/shareArticle';
 
 export function App() {
   const [settings, setSettings] = useState<NewspaperSettings>(DEFAULT_SETTINGS);
@@ -43,7 +52,11 @@ export function App() {
   const [ads, setAds] = useState<Ad[]>([]);
   const [loading, setLoading] = useState(true);
 
-  const [activeSection, setActiveSection] = useState<PortalSection>('Capa');
+  const [activeSection, setActiveSection] = useState<PortalSection>(() =>
+    typeof window !== 'undefined'
+      ? getSectionFromLocation(window.location.pathname, window.location.search) || 'Capa'
+      : 'Capa'
+  );
   const [activeRegion, setActiveRegion] = useState('Ipiranga');
   const [selectedCategory, setSelectedCategory] = useState('Todas');
   const [activeArticle, setActiveArticle] = useState<Article | null>(null);
@@ -94,7 +107,7 @@ export function App() {
     });
   }, []);
 
-  // Suporte a URLs amigáveis /anuncio/<slug>
+  // Suporte a URLs amigáveis /anuncio/<slug> e /noticia/<slug>
   useEffect(() => {
     if (ads.length === 0) return;
     const path = window.location.pathname;
@@ -105,10 +118,69 @@ export function App() {
     }
   }, [ads]);
 
+  useEffect(() => {
+    if (articles.length === 0) return;
+    const path = window.location.pathname;
+    if (path.startsWith('/noticia/')) {
+      const found = articles.find(
+        (a) =>
+          getArticlePath(a) === path ||
+          path === `/noticia/${a.id}` ||
+          path.endsWith(`-${a.id}`)
+      );
+      if (found) setActiveArticle(found);
+    }
+  }, [articles]);
+
+  // Sincronizar navegação pelo botão Voltar/Avançar do navegador
+  useEffect(() => {
+    const handlePopState = () => {
+      const path = window.location.pathname;
+      setIsAdminView(path === '/admin');
+
+      if (path.startsWith('/anuncio/')) {
+        const slugOrId = path.replace('/anuncio/', '').trim();
+        setActiveAd(ads.find((a) => a.slug === slugOrId || a.id === slugOrId) || null);
+        setActiveArticle(null);
+        return;
+      }
+
+      if (path.startsWith('/noticia/')) {
+        const found = articles.find(
+          (a) =>
+            getArticlePath(a) === path ||
+            path === `/noticia/${a.id}` ||
+            path.endsWith(`-${a.id}`)
+        );
+        setActiveArticle(found || null);
+        setActiveAd(null);
+        return;
+      }
+
+      setActiveAd(null);
+      setActiveArticle(null);
+      const sec = getSectionFromLocation(path, window.location.search);
+      if (sec) setActiveSection(sec);
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, [ads, articles]);
+
   // SEO dinâmico + JSON-LD (Google Indexação)
   useEffect(() => {
     const baseUrl =
-      typeof window !== 'undefined' ? window.location.origin : 'https://igazeta.web.app';
+      typeof window !== 'undefined' ? window.location.origin : PUBLIC_BASE_URL;
+
+    if (isAdminView || isAdvertiserView) {
+      updatePageSeo({
+        title: `${isAdminView ? 'Administração' : 'Área do Anunciante'} — ${settings.title}`,
+        description: settings.subtitle,
+        url: `${baseUrl}${isAdminView ? '/admin' : '/'}`,
+        noindex: true,
+      });
+      return;
+    }
 
     if (activeAd) {
       updatePageSeo({
@@ -136,11 +208,13 @@ export function App() {
     }
 
     if (activeArticle) {
+      const articleUrl = `${baseUrl}${getArticlePath(activeArticle)}`;
       updatePageSeo({
         title: `${activeArticle.title} — ${settings.title}`,
-        description: activeArticle.subtitle,
-        url: `${baseUrl}/`,
+        description: activeArticle.subtitle || activeArticle.content.slice(0, 155),
+        url: articleUrl,
         image: activeArticle.imageUrl,
+        ogType: 'article',
         structuredData: {
           '@context': 'https://schema.org',
           '@type': 'NewsArticle',
@@ -149,15 +223,22 @@ export function App() {
           image: activeArticle.imageUrl ? [activeArticle.imageUrl] : undefined,
           datePublished: activeArticle.publishedAt,
           author: { '@type': 'Person', name: activeArticle.author },
+          mainEntityOfPage: articleUrl,
         },
       });
       return;
     }
 
+    const sectionPath = SECTION_TO_PATH[activeSection];
+    const sectionTitle =
+      activeSection === 'Capa'
+        ? `${settings.title} | Classificados, Notícias e Serviços`
+        : `${activeSection} no ${activeRegion} — ${settings.title}`;
+
     updatePageSeo({
-      title: `${settings.title} (${activeRegion}) — Edição Digital`,
+      title: sectionTitle,
       description: settings.subtitle,
-      url: `${baseUrl}/`,
+      url: `${baseUrl}${sectionPath}`,
       structuredData: {
         '@context': 'https://schema.org',
         '@type': 'NewsMediaOrganization',
@@ -166,7 +247,26 @@ export function App() {
         areaServed: activeRegion,
       },
     });
-  }, [activeAd, activeArticle, activeRegion, settings.subtitle, settings.title]);
+  }, [
+    activeAd,
+    activeArticle,
+    activeRegion,
+    activeSection,
+    isAdminView,
+    isAdvertiserView,
+    settings.subtitle,
+    settings.title,
+  ]);
+
+  const navigateSection = (sec: PortalSection) => {
+    setActiveSection(sec);
+    if (typeof window !== 'undefined') {
+      const targetPath = SECTION_TO_PATH[sec];
+      if (window.location.pathname !== targetPath) {
+        window.history.pushState({}, '', targetPath);
+      }
+    }
+  };
 
   const handleOpenAd = (ad: Ad) => {
     setActiveAd(ad);
@@ -178,7 +278,7 @@ export function App() {
   const handleCloseAd = () => {
     setActiveAd(null);
     if (typeof window !== 'undefined' && window.location.pathname.startsWith('/anuncio/')) {
-      window.history.pushState({}, '', '/');
+      window.history.pushState({}, '', SECTION_TO_PATH[activeSection]);
     }
   };
 
@@ -198,6 +298,16 @@ export function App() {
       prev.map((a) => (a.id === article.id ? bumped : a))
     );
     incrementArticleViews(article.id);
+    if (typeof window !== 'undefined') {
+      window.history.pushState({}, '', getArticlePath(article));
+    }
+  };
+
+  const handleCloseArticle = () => {
+    setActiveArticle(null);
+    if (typeof window !== 'undefined' && window.location.pathname.startsWith('/noticia/')) {
+      window.history.pushState({}, '', SECTION_TO_PATH[activeSection]);
+    }
   };
 
   const openPublishModal = (sizeId?: string, slot?: AdSlotTarget) => {
@@ -212,6 +322,18 @@ export function App() {
       `Anúncio "${ad.title}" publicado com sucesso! Já está visível no jornal.`
     );
     setTimeout(() => setToastMessage(''), 5000);
+  };
+
+  const handleQuickShareArticle = async (
+    e: React.MouseEvent,
+    article: Article
+  ) => {
+    e.stopPropagation();
+    const result = await shareArticle(article);
+    if (result === 'copied') {
+      setToastMessage('Link da matéria copiado para compartilhar!');
+      setTimeout(() => setToastMessage(''), 3500);
+    }
   };
 
   const visibleArticles = useMemo(() => {
@@ -306,7 +428,7 @@ export function App() {
         onSelectSection={(sec) => {
           setIsAdminView(false);
           setIsAdvertiserView(false);
-          setActiveSection(sec);
+          navigateSection(sec);
         }}
         selectedCategory={selectedCategory}
         onSelectCategory={setSelectedCategory}
@@ -387,7 +509,7 @@ export function App() {
               mediumSize={mediumSize}
               onPublishHere={openPublishModal}
               onSelectAd={handleOpenAd}
-              onBackToCover={() => setActiveSection('Capa')}
+              onBackToCover={() => navigateSection('Capa')}
             />
           </div>
         ) : (
@@ -440,11 +562,22 @@ export function App() {
                     </div>
                   )}
                   <p className="font-newspaper-body mt-2.5 line-clamp-2 text-sm leading-relaxed text-[#1e3a5f] sm:mt-3 sm:line-clamp-3">
-                    {featuredArticle.content}
+                    {stripArticleLinkTags(featuredArticle.content)}
                   </p>
-                  <span className="mt-1.5 inline-block text-xs font-bold uppercase tracking-wider text-amber-800 sm:mt-2">
-                    Ler matéria completa →
-                  </span>
+                  <div className="mt-1.5 flex items-center justify-between gap-3 sm:mt-2">
+                    <span className="inline-block text-xs font-bold uppercase tracking-wider text-amber-800">
+                      Ler matéria completa →
+                    </span>
+                    <button
+                      type="button"
+                      onClick={(e) => handleQuickShareArticle(e, featuredArticle)}
+                      className="inline-flex items-center gap-1.5 border border-[#0f2342]/25 bg-white px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider text-[#0f2342] transition hover:border-[#0f2342] hover:bg-[#0f2342] hover:text-[#fdfbf3]"
+                      title="Compartilhar matéria"
+                    >
+                      <Share2 className="h-3.5 w-3.5" />
+                      Compartilhar
+                    </button>
+                  </div>
                 </article>
               ) : (
                 <div className="flex items-center justify-center border border-dashed border-[#0f2342]/30 p-8 text-sm text-[#486581] lg:col-span-2">
@@ -499,7 +632,7 @@ export function App() {
                     {secondaryArticles.length > coverNewsLimit && (
                       <button
                         type="button"
-                        onClick={() => setActiveSection('Notícias')}
+                        onClick={() => navigateSection('Notícias')}
                         className="text-xs font-bold uppercase tracking-wider text-[#0f2342] hover:underline"
                       >
                         Ver edições anteriores →
@@ -543,10 +676,22 @@ export function App() {
                       </div>
                       <div className="mt-3 flex items-center justify-between gap-2 text-xs font-semibold text-[#486581]">
                         <span className="truncate">Por {art.author}</span>
-                        <span className="inline-flex shrink-0 items-center gap-1 text-[10px] font-medium text-[#627d98]">
-                          <Eye className="h-3 w-3" />
-                          {art.views ?? 0}
-                        </span>
+                        <div className="flex shrink-0 items-center gap-2.5">
+                          <span className="inline-flex items-center gap-1 text-[10px] font-medium text-[#627d98]">
+                            <Eye className="h-3 w-3" />
+                            {art.views ?? 0}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={(e) => handleQuickShareArticle(e, art)}
+                            className="inline-flex items-center gap-1 rounded border border-[#0f2342]/20 bg-white px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#0f2342] transition hover:border-[#0f2342] hover:bg-[#0f2342] hover:text-[#fdfbf3]"
+                            title="Compartilhar matéria"
+                            aria-label={`Compartilhar ${art.title}`}
+                          >
+                            <Share2 className="h-3 w-3" />
+                            Compartilhar
+                          </button>
+                        </div>
                       </div>
                     </article>
                   ))}
@@ -564,12 +709,14 @@ export function App() {
                 coverLimits={settings.coverLimits}
                 onPublishHere={openPublishModal}
                 onSelectAd={handleOpenAd}
-                onSelectSection={setActiveSection}
+                onSelectSection={navigateSection}
               />
             )}
           </div>
         )}
       </main>
+
+      <NewsletterBox />
 
       <footer className="border-t-2 border-[#0f2342] bg-[#0f2342] py-4 text-xs text-[#fdfbf3]/85">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4">
@@ -585,7 +732,7 @@ export function App() {
 
       <ArticleModal
         article={activeArticle}
-        onClose={() => setActiveArticle(null)}
+        onClose={handleCloseArticle}
       />
 
       <AdDetailModal

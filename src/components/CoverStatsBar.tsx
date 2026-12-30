@@ -50,13 +50,13 @@ export function CoverStatsBar({
   return (
     <section
       aria-label="Indicadores do jornal"
-      className="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 border border-[#0f2342]/15 bg-white/70 px-3 py-1.5 text-[11px] text-[#486581]"
+      className="no-scrollbar mb-3 flex flex-nowrap items-center justify-between gap-x-3 overflow-x-auto border border-[#0f2342]/15 bg-white/70 px-2.5 py-1 text-[10px] text-[#486581] sm:mb-4 sm:px-3 sm:py-1.5 sm:text-[11px]"
     >
       {items.map((item) => {
         const Icon = item.icon;
         return (
-          <div key={item.label} className="inline-flex items-center gap-1.5">
-            <Icon className={`h-3.5 w-3.5 shrink-0 ${item.accent}`} />
+          <div key={item.label} className="inline-flex shrink-0 items-center gap-1 sm:gap-1.5">
+            <Icon className={`h-3 w-3 shrink-0 sm:h-3.5 sm:w-3.5 ${item.accent}`} />
             <span>
               <strong className="font-bold text-[#0f2342]">{item.value}</strong>{' '}
               {item.label}
