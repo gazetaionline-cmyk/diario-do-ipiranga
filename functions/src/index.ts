@@ -1634,13 +1634,13 @@ async function dispatchDailyDigest(opts: {
     const existingSnap = await db
       .collection('newsletter_campaigns')
       .where('dateKey', '==', dateKey)
-      .where('mode', '==', 'scheduled_daily')
+      .where('sentBy', '==', opts.sentBy)
       .limit(1)
       .get();
     if (!existingSnap.empty) {
       return {
         ok: true,
-        skippedReason: `Edição de ${dateKey} já foi enviada hoje.`,
+        skippedReason: `Edição ${opts.sentBy} de ${dateKey} já foi enviada hoje.`,
         sentCount: 0,
         articlesCount: 0,
       };
@@ -1792,27 +1792,57 @@ async function handleNewsletterSendDaily(req: Request, res: Response): Promise<v
   });
 }
 
+async function runScheduledNewsletterSlot(hour: 8 | 14 | 18): Promise<void> {
+  const settingsSnap = await db.collection('settings').doc('newspaper').get();
+  const rawHours = settingsSnap.data()?.newsletterScheduleHours;
+  const enabledHours: number[] = Array.isArray(rawHours) ? rawHours : [8];
+  const label = `${String(hour).padStart(2, '0')}h`;
+
+  if (!enabledHours.includes(hour)) {
+    console.log(`Newsletter ${label} desativada nas configurações do admin. Pulando.`);
+    return;
+  }
+
+  const configuredBase = process.env.PUBLIC_BASE_URL?.trim().replace(/\/+$/, '');
+  const siteUrl =
+    configuredBase && configuredBase.startsWith('https://')
+      ? configuredBase
+      : 'https://diariodoipiranga.online';
+
+  const result = await dispatchDailyDigest({
+    siteUrl,
+    sentBy: `scheduler:${label}`,
+    mode: 'scheduled_daily',
+  });
+
+  console.log(`Resultado dailyNewsletter${label}:`, result);
+}
+
 export const dailyNewsletter08h = onSchedule(
   {
     schedule: '0 8 * * *',
     timeZone: 'America/Sao_Paulo',
     region: 'us-central1',
   },
-  async () => {
-    const configuredBase = process.env.PUBLIC_BASE_URL?.trim().replace(/\/+$/, '');
-    const siteUrl =
-      configuredBase && configuredBase.startsWith('https://')
-        ? configuredBase
-        : 'https://diariodoipiranga.online';
+  async () => runScheduledNewsletterSlot(8)
+);
 
-    const result = await dispatchDailyDigest({
-      siteUrl,
-      sentBy: 'scheduler:08h',
-      mode: 'scheduled_daily',
-    });
+export const dailyNewsletter14h = onSchedule(
+  {
+    schedule: '0 14 * * *',
+    timeZone: 'America/Sao_Paulo',
+    region: 'us-central1',
+  },
+  async () => runScheduledNewsletterSlot(14)
+);
 
-    console.log('Resultado dailyNewsletter08h:', result);
-  }
+export const dailyNewsletter18h = onSchedule(
+  {
+    schedule: '0 18 * * *',
+    timeZone: 'America/Sao_Paulo',
+    region: 'us-central1',
+  },
+  async () => runScheduledNewsletterSlot(18)
 );
 
 export const api = onRequest({ region: 'us-central1', cors: true }, async (req, res) => {

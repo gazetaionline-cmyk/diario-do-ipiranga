@@ -47,6 +47,7 @@ export interface NewspaperSettings {
   regions?: string[];
   freeAdsLimitPerCpf?: number;
   coverLimits?: CoverLimitsConfig;
+  newsletterScheduleHours?: number[];
 }
 
 export interface Article {

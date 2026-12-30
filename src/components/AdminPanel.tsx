@@ -189,6 +189,43 @@ export function AdminPanel({
   const [nlContent, setNlContent] = useState('');
   const [nlTestEmail, setNlTestEmail] = useState(ADMIN_EMAIL);
   const [sendingNewsletter, setSendingNewsletter] = useState(false);
+  const [savingScheduleHours, setSavingScheduleHours] = useState(false);
+
+  const activeNewsletterHours = Array.isArray(settings.newsletterScheduleHours)
+    ? settings.newsletterScheduleHours
+    : [8];
+
+  const handleToggleNewsletterHour = async (hour: 8 | 14 | 18) => {
+    setSavingScheduleHours(true);
+    try {
+      const current = Array.isArray(settings.newsletterScheduleHours)
+        ? settings.newsletterScheduleHours
+        : [8];
+      const next = current.includes(hour)
+        ? current.filter((h) => h !== hour)
+        : [...current, hour].sort((a, b) => a - b);
+      const updated: NewspaperSettings = {
+        ...settings,
+        newsletterScheduleHours: next,
+      };
+      await saveSettings(updated);
+      setDraftSettings((prev) => ({ ...prev, newsletterScheduleHours: next }));
+      await onRefresh();
+      showMessage(
+        next.length > 0
+          ? `Horários automáticos da newsletter atualizados: ${next
+              .map((h) => `${String(h).padStart(2, '0')}h`)
+              .join(', ')}.`
+          : 'Envio automático da newsletter pausado.'
+      );
+    } catch (err) {
+      showMessage(
+        err instanceof Error ? err.message : 'Erro ao salvar horários da newsletter.'
+      );
+    } finally {
+      setSavingScheduleHours(false);
+    }
+  };
 
   const loadNewsletterData = async () => {
     setLoadingNewsletter(true);
@@ -1714,15 +1751,55 @@ export function AdminPanel({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <div className="font-bold uppercase text-amber-900">
-                    Resumo Automático das 8h (Principais Notícias do Dia)
+                    Resumo Automático (Principais Notícias do Dia)
                   </div>
                   <p className="mt-0.5 text-amber-800">
-                    Todo dia às <strong>08:00 (Brasília)</strong> o sistema
-                    monta automaticamente as 5 principais matérias publicadas em
-                    layout adaptado para celular e envia aos inscritos ativos.
+                    {activeNewsletterHours.length > 0 ? (
+                      <>
+                        Envio automático ativo às{' '}
+                        <strong>
+                          {activeNewsletterHours
+                            .map((h) => `${String(h).padStart(2, '0')}:00`)
+                            .join(', ')}
+                        </strong>{' '}
+                        (Brasília) com as 5 principais matérias publicadas em
+                        layout adaptado para celular.
+                      </>
+                    ) : (
+                      <>
+                        Envio automático <strong>pausado</strong>. Selecione ao
+                        menos um horário abaixo para reativar.
+                      </>
+                    )}
                   </p>
                 </div>
               </div>
+
+              <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                <span className="font-bold uppercase text-amber-900">
+                  Horários de envio:
+                </span>
+                {([8, 14, 18] as const).map((hour) => {
+                  const enabled = activeNewsletterHours.includes(hour);
+                  return (
+                    <button
+                      key={hour}
+                      type="button"
+                      disabled={savingScheduleHours}
+                      onClick={() => void handleToggleNewsletterHour(hour)}
+                      className={`inline-flex items-center gap-1.5 border px-2.5 py-1 text-xs font-bold transition ${
+                        enabled
+                          ? 'border-amber-900 bg-amber-900 text-white'
+                          : 'border-amber-400 bg-white text-amber-900 hover:bg-amber-100'
+                      } disabled:opacity-60`}
+                    >
+                      <span>{enabled ? '✓' : '+'}</span>
+                      {String(hour).padStart(2, '0')}:00
+                    </button>
+                  );
+                })}
+              </div>
+
               <div className="mt-2.5 flex flex-wrap gap-2">
                 <button
                   type="button"
@@ -1753,7 +1830,7 @@ export function AdminPanel({
                   className="inline-flex items-center gap-1.5 border border-amber-800 bg-white px-3 py-1.5 text-xs font-bold uppercase text-amber-900 hover:bg-amber-100 disabled:opacity-60"
                 >
                   <Mail className="h-3.5 w-3.5" />
-                  Testar Resumo das 8h no meu e-mail
+                  Testar Resumo no meu e-mail
                 </button>
                 <button
                   type="button"
