@@ -88,5 +88,10 @@ service cloud.firestore {
       allow read: if isAdmin();
       allow write: if false;
     }
+
+    // Logs de envios em redes sociais (X, Instagram, TikTok, etc.)
+    match /social_logs/{logId} {
+      allow read, write: if isAdmin();
+    }
   }
 }

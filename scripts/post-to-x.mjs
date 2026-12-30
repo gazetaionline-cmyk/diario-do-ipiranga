@@ -1,10 +1,11 @@
 /**
- * Publicador automático de notícias no X (Twitter) via API v2.
- * - Suporta OAuth 2.0 (apps criados após dez/2026) com renovação automática de refresh_token
- *   armazenado em `integrations/x_oauth` no Firestore;
- * - Mantém fallback para OAuth 1.0a caso as 4 chaves antigas estejam configuradas;
- * - Busca matérias publicadas nas últimas 24h sem `xTweetId` no Firestore;
- * - Publica até MAX_TWEETS_PER_RUN por execução e salva `xTweetId` e `xPostedAt` no artigo.
+ * Publicador automático das 3 principais notícias do dia no X (08h, 14h e 18h BRT).
+ * - Suporta OAuth 2.0 (com renovação automática de refresh_token em `integrations/x_oauth`)
+ *   e fallback para OAuth 1.0a;
+ * - Seleciona a matéria mais relevante das últimas 24h ainda não postada (`!xTweetId`),
+ *   priorizando destaque (`featured`), visualizações (`views`), presença de imagem e recência;
+ * - Publica 1 matéria por execução (8h, 14h e 18h = 3 principais do dia);
+ * - Registra o resultado em `social_logs` no Firestore para exibição no painel admin.
  */
 import crypto from 'node:crypto';
 import { cert, getApps, initializeApp } from 'firebase-admin/app';
@@ -13,11 +14,31 @@ import { getFirestore } from 'firebase-admin/firestore';
 const DEFAULT_BASE_URL = 'https://diariodoipiranga.online';
 const MAX_TWEETS_PER_RUN = Math.max(
   1,
-  Number.parseInt(process.env.X_MAX_TWEETS_PER_RUN || '2', 10) || 2
+  Number.parseInt(process.env.X_MAX_TWEETS_PER_RUN || '1', 10) || 1
 );
 const LOOKBACK_HOURS = 24;
 const X_TWEETS_ENDPOINT = 'https://api.x.com/2/tweets';
 const X_OAUTH2_TOKEN_ENDPOINT = 'https://api.x.com/2/oauth2/token';
+
+function getSaoPauloHour() {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'America/Sao_Paulo',
+    hour: '2-digit',
+    hour12: false,
+  }).formatToParts(new Date());
+  const hourStr = parts.find((p) => p.type === 'hour')?.value || '8';
+  return Number.parseInt(hourStr, 10) || 8;
+}
+
+function getSlotLabel() {
+  if (process.env.X_SLOT_LABEL?.trim()) {
+    return process.env.X_SLOT_LABEL.trim();
+  }
+  const hour = getSaoPauloHour();
+  if (hour < 12) return '08h';
+  if (hour < 16) return '14h';
+  return '18h';
+}
 
 function slugifyTitle(value) {
   return String(value || '')
@@ -216,6 +237,32 @@ async function postTweet(text, authHeader) {
   return payload?.data?.id;
 }
 
+function rankTopArticles(items) {
+  return [...items].sort((a, b) => {
+    const featDiff = Number(Boolean(b.featured)) - Number(Boolean(a.featured));
+    if (featDiff !== 0) return featDiff;
+
+    const viewsDiff = Number(b.views || 0) - Number(a.views || 0);
+    if (viewsDiff !== 0) return viewsDiff;
+
+    const imgDiff = Number(Boolean(b.imageUrl)) - Number(Boolean(a.imageUrl));
+    if (imgDiff !== 0) return imgDiff;
+
+    return String(b.publishedAt || '').localeCompare(String(a.publishedAt || ''));
+  });
+}
+
+async function recordSocialLog(db, entry) {
+  try {
+    await db.collection('social_logs').add({
+      ...entry,
+      sentAt: new Date().toISOString(),
+    });
+  } catch (err) {
+    console.warn('Aviso ao gravar social_logs:', err.message);
+  }
+}
+
 async function main() {
   const oauth2ClientId = process.env.X_CLIENT_ID?.trim() || '';
   const oauth2ClientSecret = process.env.X_CLIENT_SECRET?.trim() || '';
@@ -256,6 +303,7 @@ async function main() {
   const db = getFirestore();
   const geminiKey = process.env.GEMINI_API_KEY || '';
   const dryRun = process.env.DRY_RUN === 'true';
+  const slotLabel = getSlotLabel();
   const cutoffIso = new Date(
     Date.now() - LOOKBACK_HOURS * 60 * 60 * 1000
   ).toISOString();
@@ -263,7 +311,7 @@ async function main() {
   const snap = await db
     .collection('articles')
     .orderBy('publishedAt', 'desc')
-    .limit(30)
+    .limit(40)
     .get();
 
   const pending = [];
@@ -280,7 +328,7 @@ async function main() {
   });
 
   if (pending.length === 0) {
-    console.log('Nenhuma matéria nova pendente para publicar no X.');
+    console.log(`Nenhuma matéria nova pendente para publicar no X (${slotLabel}).`);
     return;
   }
 
@@ -293,8 +341,7 @@ async function main() {
     );
   }
 
-  // Publica do mais antigo para o mais recente dentro do lote
-  const toPublish = pending.reverse().slice(0, MAX_TWEETS_PER_RUN);
+  const toPublish = rankTopArticles(pending).slice(0, MAX_TWEETS_PER_RUN);
   let postedCount = 0;
 
   for (const article of toPublish) {
@@ -303,7 +350,7 @@ async function main() {
     const tweetText = `${copy}\n\n${url}`;
 
     if (dryRun) {
-      console.log(`[DRY_RUN] Tweet para ${article.id}:\n${tweetText}\n---`);
+      console.log(`[DRY_RUN][${slotLabel}] Tweet para ${article.id}:\n${tweetText}\n---`);
       continue;
     }
 
@@ -317,15 +364,39 @@ async function main() {
           xTweetId: tweetId,
           xPostedAt: new Date().toISOString(),
         });
+        await recordSocialLog(db, {
+          channel: 'x',
+          title: article.title,
+          category: article.category || '',
+          articleId: article.id,
+          articleUrl: url,
+          externalId: tweetId,
+          externalUrl: `https://x.com/i/status/${tweetId}`,
+          slotLabel,
+          status: 'sent',
+          errorMessage: '',
+        });
         postedCount++;
-        console.log(`Publicado no X (${tweetId}): ${article.title}`);
+        console.log(`Publicado no X [${slotLabel}] (${tweetId}): ${article.title}`);
       }
     } catch (err) {
+      await recordSocialLog(db, {
+        channel: 'x',
+        title: article.title,
+        category: article.category || '',
+        articleId: article.id,
+        articleUrl: url,
+        externalId: '',
+        externalUrl: '',
+        slotLabel,
+        status: 'error',
+        errorMessage: err.message,
+      });
       console.error(`Falha ao publicar artigo ${article.id} no X:`, err.message);
     }
   }
 
-  console.log(`Concluído. Tweets publicados nesta execução: ${postedCount}`);
+  console.log(`Concluído [${slotLabel}]. Tweets publicados nesta execução: ${postedCount}`);
 }
 
 main().catch((err) => {

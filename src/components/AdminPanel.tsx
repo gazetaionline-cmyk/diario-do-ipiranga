@@ -5,6 +5,7 @@ import {
 } from 'firebase/auth';
 import {
   Check,
+  ExternalLink,
   EyeOff,
   FileText,
   Loader2,
@@ -18,6 +19,7 @@ import {
   Rss,
   Send,
   Settings,
+  Share2,
   Sparkles,
   Tag,
   Trash2,
@@ -32,6 +34,11 @@ import {
   type NewsletterCampaign,
   type NewsletterSubscriber,
 } from '../services/newsletterService';
+import {
+  fetchSocialLogs,
+  type SocialChannel,
+  type SocialLogEntry,
+} from '../services/socialLogService';
 import {
   deleteUserProfile,
   getAllUsers,
@@ -68,7 +75,7 @@ interface AdminPanelProps {
   onRefresh: () => Promise<void>;
 }
 
-type AdminTab = 'articles' | 'feed' | 'ads' | 'users' | 'newsletter' | 'settings';
+type AdminTab = 'articles' | 'feed' | 'ads' | 'users' | 'newsletter' | 'social' | 'settings';
 
 const LS_GEMINI_KEY = 'jornal_admin_gemini_key';
 const ADMIN_EMAIL = 'gazetai.online@gmail.com';
@@ -190,6 +197,45 @@ export function AdminPanel({
   const [nlTestEmail, setNlTestEmail] = useState(ADMIN_EMAIL);
   const [sendingNewsletter, setSendingNewsletter] = useState(false);
   const [savingScheduleHours, setSavingScheduleHours] = useState(false);
+  const [socialLogs, setSocialLogs] = useState<SocialLogEntry[]>([]);
+  const [loadingSocialLogs, setLoadingSocialLogs] = useState(false);
+  const [socialFilter, setSocialFilter] = useState<'all' | SocialChannel>('all');
+
+  const loadSocialLogsData = async () => {
+    setLoadingSocialLogs(true);
+    try {
+      const [logs, nlData] = await Promise.all([
+        fetchSocialLogs(120).catch(() => []),
+        fetchNewsletterSubscribers().catch(() => null),
+      ]);
+      const newsletterEntries: SocialLogEntry[] = (nlData?.campaigns || []).map(
+        (camp) => ({
+          id: `nl-${camp.id}`,
+          channel: 'newsletter',
+          title: camp.subject || camp.title,
+          slotLabel:
+            camp.mode === 'scheduled_daily'
+              ? 'Automático'
+              : camp.mode === 'test'
+                ? 'Teste'
+                : 'Manual',
+          status: 'sent',
+          sentAt: camp.sentAt,
+          extraInfo: `${camp.sentCount} envio(s)`,
+        })
+      );
+      const merged = [...logs, ...newsletterEntries].sort((a, b) =>
+        String(b.sentAt || '').localeCompare(String(a.sentAt || ''))
+      );
+      setSocialLogs(merged);
+    } catch (err) {
+      showMessage(
+        err instanceof Error ? err.message : 'Erro ao carregar logs sociais.'
+      );
+    } finally {
+      setLoadingSocialLogs(false);
+    }
+  };
 
   const activeNewsletterHours = Array.isArray(settings.newsletterScheduleHours)
     ? settings.newsletterScheduleHours
@@ -267,6 +313,11 @@ export function AdminPanel({
   useEffect(() => {
     if (tab !== 'newsletter') return;
     void loadNewsletterData();
+  }, [tab]);
+
+  useEffect(() => {
+    if (tab !== 'social') return;
+    void loadSocialLogsData();
   }, [tab]);
 
   const showMessage = (msg: string) => {
@@ -716,6 +767,18 @@ export function AdminPanel({
         >
           <Mail className="h-3.5 w-3.5" />
           Newsletter
+        </button>
+        <button
+          type="button"
+          onClick={() => setTab('social')}
+          className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold uppercase tracking-wider ${
+            tab === 'social'
+              ? 'bg-stone-900 text-white'
+              : 'border border-stone-300 bg-white text-stone-700'
+          }`}
+        >
+          <Share2 className="h-3.5 w-3.5" />
+          Redes Sociais
         </button>
         <button
           type="button"
@@ -2093,6 +2156,214 @@ export function AdminPanel({
                 </div>
               )}
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* ABA REDES SOCIAIS */}
+      {tab === 'social' && (
+        <div className="mt-6 space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-3 border border-stone-300 bg-[#fbf8f1] p-4">
+            <div>
+              <h3 className="font-newspaper-title text-lg font-bold text-stone-900">
+                Redes Sociais &amp; Log de Envios
+              </h3>
+              <p className="mt-0.5 text-xs text-stone-600">
+                No <strong>X (Twitter)</strong>, o robô publica as{' '}
+                <strong>3 principais notícias do dia</strong> automaticamente às{' '}
+                <strong>08:00</strong>, <strong>14:00</strong> e{' '}
+                <strong>18:00</strong> (horário de Brasília).
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => void loadSocialLogsData()}
+              disabled={loadingSocialLogs}
+              className="inline-flex items-center gap-1.5 border border-stone-300 bg-white px-3 py-1.5 text-xs font-semibold text-stone-700 hover:border-stone-900"
+            >
+              <RefreshCw
+                className={`h-3.5 w-3.5 ${loadingSocialLogs ? 'animate-spin' : ''}`}
+              />
+              Atualizar Log
+            </button>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3 text-xs sm:grid-cols-4">
+            <div className="border border-stone-300 bg-white p-3">
+              <div className="font-bold uppercase text-stone-600">Total</div>
+              <div className="mt-1 text-2xl font-bold text-stone-900">
+                {socialLogs.length}
+              </div>
+            </div>
+            <div className="border border-sky-200 bg-sky-50 p-3">
+              <div className="font-bold uppercase text-sky-800">X (Twitter)</div>
+              <div className="mt-1 text-2xl font-bold text-sky-950">
+                {socialLogs.filter((l) => l.channel === 'x' && l.status === 'sent').length}
+              </div>
+            </div>
+            <div className="border border-amber-200 bg-amber-50 p-3">
+              <div className="font-bold uppercase text-amber-800">Newsletter</div>
+              <div className="mt-1 text-2xl font-bold text-amber-950">
+                {socialLogs.filter((l) => l.channel === 'newsletter').length}
+              </div>
+            </div>
+            <div className="border border-red-200 bg-red-50 p-3">
+              <div className="font-bold uppercase text-red-800">Falhas</div>
+              <div className="mt-1 text-2xl font-bold text-red-950">
+                {socialLogs.filter((l) => l.status === 'error').length}
+              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            {(
+              [
+                { id: 'all', label: 'Todos' },
+                { id: 'x', label: 'X (Twitter)' },
+                { id: 'newsletter', label: 'Newsletter' },
+                { id: 'instagram', label: 'Instagram' },
+                { id: 'tiktok', label: 'TikTok' },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => setSocialFilter(opt.id)}
+                className={`px-3 py-1.5 text-xs font-bold uppercase ${
+                  socialFilter === opt.id
+                    ? 'bg-stone-900 text-white'
+                    : 'border border-stone-300 bg-white text-stone-700 hover:border-stone-900'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="border border-stone-300 bg-white">
+            {loadingSocialLogs ? (
+              <div className="flex items-center justify-center gap-2 p-8 text-xs text-stone-500">
+                <Loader2 className="h-4 w-4 animate-spin" />
+                Carregando histórico de envios...
+              </div>
+            ) : (
+              (() => {
+                const filtered = socialLogs.filter((item) =>
+                  socialFilter === 'all' ? true : item.channel === socialFilter
+                );
+                if (filtered.length === 0) {
+                  return (
+                    <p className="p-6 text-center text-xs text-stone-500">
+                      Nenhum envio registrado para este filtro ainda.
+                    </p>
+                  );
+                }
+                return (
+                  <div className="divide-y divide-stone-200">
+                    {filtered.map((item) => {
+                      const channelLabel =
+                        item.channel === 'x'
+                          ? 'X'
+                          : item.channel === 'newsletter'
+                            ? 'Newsletter'
+                            : item.channel === 'instagram'
+                              ? 'Instagram'
+                              : 'TikTok';
+                      const channelStyle =
+                        item.channel === 'x'
+                          ? 'bg-stone-900 text-white'
+                          : item.channel === 'newsletter'
+                            ? 'bg-amber-100 text-amber-900 border border-amber-300'
+                            : 'bg-pink-100 text-pink-900';
+
+                      return (
+                        <div
+                          key={item.id}
+                          className="flex flex-col gap-2 p-3 text-xs sm:flex-row sm:items-center sm:justify-between"
+                        >
+                          <div className="min-w-0 space-y-1">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span
+                                className={`px-2 py-0.5 text-[10px] font-bold uppercase ${channelStyle}`}
+                              >
+                                {channelLabel}
+                              </span>
+                              {item.slotLabel && (
+                                <span className="border border-stone-300 bg-stone-100 px-1.5 py-0.5 text-[10px] font-semibold text-stone-700">
+                                  {item.slotLabel}
+                                </span>
+                              )}
+                              {item.category && (
+                                <span className="text-[10px] font-semibold uppercase text-stone-500">
+                                  {item.category}
+                                </span>
+                              )}
+                              <span
+                                className={`px-1.5 py-0.5 text-[10px] font-bold uppercase ${
+                                  item.status === 'sent'
+                                    ? 'bg-emerald-100 text-emerald-800'
+                                    : 'bg-red-100 text-red-800'
+                                }`}
+                              >
+                                {item.status === 'sent' ? 'Enviado' : 'Erro'}
+                              </span>
+                            </div>
+
+                            <div className="font-semibold text-stone-900">
+                              {item.title || 'Sem título'}
+                            </div>
+
+                            {item.extraInfo && (
+                              <div className="text-[11px] text-stone-500">
+                                {item.extraInfo}
+                              </div>
+                            )}
+
+                            {item.errorMessage && (
+                              <div className="text-[11px] text-red-700">
+                                {item.errorMessage}
+                              </div>
+                            )}
+                          </div>
+
+                          <div className="flex shrink-0 flex-wrap items-center gap-3 text-[11px] text-stone-500">
+                            <span>
+                              {item.sentAt
+                                ? new Date(item.sentAt).toLocaleString('pt-BR', {
+                                    timeZone: 'America/Sao_Paulo',
+                                  })
+                                : ''}
+                            </span>
+                            {item.externalUrl && (
+                              <a
+                                href={item.externalUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex items-center gap-1 font-bold text-sky-700 hover:underline"
+                              >
+                                Ver post
+                                <ExternalLink className="h-3 w-3" />
+                              </a>
+                            )}
+                            {item.articleUrl && (
+                              <a
+                                href={item.articleUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex items-center gap-1 font-semibold text-stone-700 hover:underline"
+                              >
+                                Matéria
+                                <ExternalLink className="h-3 w-3" />
+                              </a>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                );
+              })()
+            )}
           </div>
         </div>
       )}

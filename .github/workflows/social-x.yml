@@ -1,0 +1,29 @@
+name: Redes Sociais - X (08h, 14h e 18h BRT)
+
+on:
+  schedule:
+    - cron: '0 11 * * *' # 08:00 (Brasilia, UTC-3)
+    - cron: '0 17 * * *' # 14:00 (Brasilia, UTC-3)
+    - cron: '0 21 * * *' # 18:00 (Brasilia, UTC-3)
+  workflow_dispatch:
+
+jobs:
+  post-top-news-to-x:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - name: Publicar principal noticia do horario no X
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          X_CLIENT_ID: ${{ secrets.X_CLIENT_ID }}
+          X_CLIENT_SECRET: ${{ secrets.X_CLIENT_SECRET }}
+          X_API_KEY: ${{ secrets.X_API_KEY }}
+          X_API_SECRET: ${{ secrets.X_API_SECRET }}
+          X_ACCESS_TOKEN: ${{ secrets.X_ACCESS_TOKEN }}
+          X_ACCESS_TOKEN_SECRET: ${{ secrets.X_ACCESS_TOKEN_SECRET }}
+        run: node scripts/post-to-x.mjs
