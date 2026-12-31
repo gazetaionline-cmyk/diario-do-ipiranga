@@ -46,18 +46,30 @@ const FEEDS = [
 const CATEGORIES = ['Cidade', 'Economia', 'Cultura', 'Esportes', 'Tecnologia'];
 const MAX_NEW_PER_RUN = 5;
 
-function decodeXml(str) {
-  return str
+function decodeXml(str, preserveLineBreaks = false) {
+  let text = str
     .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
     .replace(/&amp;/g, '&')
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')
     .replace(/&quot;/g, '"')
     .replace(/&#39;/g, "'")
-    .replace(/&nbsp;/g, ' ')
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
+    .replace(/&nbsp;/g, ' ');
+
+  if (preserveLineBreaks) {
+    text = text
+      .replace(/<br\s*\/?>/gi, '\n')
+      .replace(/<\/(?:p|div|li|h[1-6]|blockquote|tr)>/gi, '\n')
+      .replace(/<li[^>]*>/gi, '- ')
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/[ \t]+/g, ' ')
+      .replace(/\n[ \t]+/g, '\n')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim();
+    return text;
+  }
+
+  return text.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
 function extractRssMediaUrl(block) {
@@ -79,7 +91,10 @@ function parseRssItems(xml, feed) {
   for (const block of itemMatches.slice(0, 6)) {
     const rawTitle = decodeXml((block.match(/<title>([\s\S]*?)<\/title>/) || [])[1] || '');
     const link = decodeXml((block.match(/<link>([\s\S]*?)<\/link>/) || [])[1] || '');
-    const desc = decodeXml((block.match(/<description>([\s\S]*?)<\/description>/) || [])[1] || '');
+    const desc = decodeXml(
+      (block.match(/<description>([\s\S]*?)<\/description>/) || [])[1] || '',
+      true
+    );
     const pubDate = decodeXml((block.match(/<pubDate>([\s\S]*?)<\/pubDate>/) || [])[1] || '');
     const rssImage = extractRssMediaUrl(block);
 
@@ -178,15 +193,26 @@ async function generateArticleImageWithGemini(title, category, apiKey, bucket) {
 
 function formatFallbackContent(description, title, sourceName) {
   const raw = (description || title || '').trim();
-  const sentences = raw
-    .split(/(?<=[.!?])\s+/)
-    .map((s) => s.trim())
+  const lines = raw
+    .split('\n')
+    .map((l) => l.trim())
     .filter(Boolean);
 
   const paragraphs = [];
-  for (let i = 0; i < sentences.length; i += 2) {
-    paragraphs.push(sentences.slice(i, i + 2).join(' '));
+  for (const line of lines) {
+    if (line.length <= 260 || /^[-*•]\s+/.test(line)) {
+      paragraphs.push(line);
+      continue;
+    }
+    const sentences = line
+      .split(/(?<=[.!?])\s+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    for (let i = 0; i < sentences.length; i += 2) {
+      paragraphs.push(sentences.slice(i, i + 2).join(' '));
+    }
   }
+
   if (paragraphs.length === 0 && raw) {
     paragraphs.push(raw);
   }

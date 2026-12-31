@@ -83,8 +83,13 @@ const DEFAULT_REGIONAL_TOPICS = [
 function stripHtml(html: string): string {
   return html
     .replace(/&nbsp;/g, ' ')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/(?:p|div|li|h[1-6]|blockquote|tr)>/gi, '\n')
+    .replace(/<li[^>]*>/gi, '- ')
     .replace(/<[^>]+>/g, ' ')
-    .replace(/\s+/g, ' ')
+    .replace(/[ \t]+/g, ' ')
+    .replace(/\n[ \t]+/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
     .trim();
 }
 
@@ -152,15 +157,26 @@ function formatFallbackContent(
   sourceName: string
 ): string {
   const raw = (description || title || '').trim();
-  const sentences = raw
-    .split(/(?<=[.!?])\s+/)
-    .map((s) => s.trim())
+  const lines = raw
+    .split('\n')
+    .map((l) => l.trim())
     .filter(Boolean);
 
   const paragraphs: string[] = [];
-  for (let i = 0; i < sentences.length; i += 2) {
-    paragraphs.push(sentences.slice(i, i + 2).join(' '));
+  for (const line of lines) {
+    if (line.length <= 260 || /^[-*•]\s+/.test(line)) {
+      paragraphs.push(line);
+      continue;
+    }
+    const sentences = line
+      .split(/(?<=[.!?])\s+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    for (let i = 0; i < sentences.length; i += 2) {
+      paragraphs.push(sentences.slice(i, i + 2).join(' '));
+    }
   }
+
   if (paragraphs.length === 0 && raw) {
     paragraphs.push(raw);
   }

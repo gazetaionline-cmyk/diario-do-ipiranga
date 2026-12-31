@@ -121,12 +121,96 @@ function renderInlineNodes(
   return nodes;
 }
 
+function autoStructurePlainText(rawContent: string): string {
+  const normalized = rawContent.replace(/\r\n/g, '\n').trim();
+  if (!normalized) return '';
+
+  const hasRichStructure =
+    /<(h2|h3|blockquote|strong|em|li)>/i.test(normalized) ||
+    /^#{2,3}\s+|^[-*•]\s+|^>\s+/m.test(normalized);
+
+  // Se já tem formatação rica e parágrafos curtos, mantém como está
+  const rawLines = normalized
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean);
+  const hasLongPlainBlock = rawLines.some(
+    (l) => !/^<|^#{2,3}\s+|^[-*•]\s+|^>\s+/i.test(l) && l.length > 260
+  );
+
+  if (hasRichStructure && !hasLongPlainBlock) {
+    return normalized;
+  }
+
+  const outLines: string[] = [];
+
+  for (const line of rawLines) {
+    // Preserva linhas que já são tags de bloco, títulos ou listas
+    if (/^<(h2|h3|blockquote|li)>|^#{2,3}\s+|^>\s+|^[-*•]\s+/i.test(line)) {
+      outLines.push(line);
+      continue;
+    }
+
+    let processed = line;
+
+    // Quebra marcadores de rodadas/fases/grupos em subtítulos
+    processed = processed.replace(
+      /\s+(\d+ª\s+rodada|Fase\s+final|Quartas\s+de\s+final|Semifinais|Final|Serviço|Onde\s+assistir)\b/gi,
+      '\n\n<h3>$1</h3>\n'
+    );
+
+    // Quebra datas/horários de jogos ou eventos em itens de lista com negrito
+    processed = processed.replace(
+      /\s+(\d{1,2}\/\d{1,2}(?:\/\d{2,4})?,?\s*(?:às\s+\d{1,2}h(?:\d{2})?)?\s*[–-])/g,
+      '\n- <strong>$1</strong>'
+    );
+
+    // Quebra "+ Veja..." no início ou meio do texto
+    processed = processed.replace(/(?:^|\s)\+\s+(Veja\b[^.!?\n]{4,70})/g, '\n\n<strong>+ $1</strong>');
+
+    const subLines = processed
+      .split('\n')
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+    for (const sub of subLines) {
+      if (/^<(h2|h3|blockquote)>|^[-*•]\s+/i.test(sub)) {
+        outLines.push(sub);
+        continue;
+      }
+
+      if (/^Com informações de /i.test(sub) && !/<em>/i.test(sub)) {
+        outLines.push(`<em>${sub}</em>`);
+        continue;
+      }
+
+      // Divide blocos longos sem formatação em parágrafos de até 2 frases
+      if (sub.length > 260) {
+        const sentences = sub
+          .split(/(?<=[.!?])\s+/)
+          .map((s) => s.trim())
+          .filter(Boolean);
+        if (sentences.length > 2) {
+          for (let i = 0; i < sentences.length; i += 2) {
+            outLines.push(sentences.slice(i, i + 2).join(' '));
+          }
+          continue;
+        }
+      }
+
+      outLines.push(sub);
+    }
+  }
+
+  return outLines.join('\n');
+}
+
 export function RichArticleContent({
   content,
   articleTitle,
 }: RichArticleContentProps) {
-  const lines = content
-    .replace(/\r\n/g, '\n')
+  const structuredContent = autoStructurePlainText(content);
+  const lines = structuredContent
     .split('\n')
     .map((line) => line.trim())
     .filter((line) => line.length > 0);
@@ -151,8 +235,6 @@ export function RichArticleContent({
       blocks.push({ type: 'line', text: line });
     }
   }
-
-  let firstParagraphRendered = false;
 
   return (
     <div className="font-newspaper-body mt-5 space-y-4 text-[16px] leading-[1.75] text-[#1e3a5f]">
@@ -228,24 +310,9 @@ export function RichArticleContent({
         const onlyYouTubeLink =
           youtubeIds.length === 1 && strippedOnly.length === 0;
 
-        const isLeadParagraph = !onlyYouTubeLink && !firstParagraphRendered;
-        if (isLeadParagraph) {
-          firstParagraphRendered = true;
-        }
-
         return (
           <div key={idx} className="space-y-3">
-            {!onlyYouTubeLink && (
-              <p
-                className={
-                  isLeadParagraph
-                    ? 'first-letter:font-newspaper-title first-letter:float-left first-letter:mr-2 first-letter:text-4xl first-letter:font-bold first-letter:leading-[0.85] first-letter:text-[#0f2342]'
-                    : undefined
-                }
-              >
-                {nodes}
-              </p>
-            )}
+            {!onlyYouTubeLink && <p>{nodes}</p>}
             {youtubeIds.map((ytId) => (
               <div
                 key={ytId}

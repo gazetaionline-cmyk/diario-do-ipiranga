@@ -110,6 +110,7 @@ export function AdminPanel({
   const [artContent, setArtContent] = useState('');
   const [artFeatured, setArtFeatured] = useState(false);
   const [previewArticle, setPreviewArticle] = useState(false);
+  const [reformattingId, setReformattingId] = useState<string | null>(null);
   const contentTextareaRef = useRef<HTMLTextAreaElement | null>(null);
 
   const formatAdminDateTime = (iso?: string): string => {
@@ -679,6 +680,41 @@ export function AdminPanel({
     );
   };
 
+  const handleReformatExistingArticle = async (art: Article) => {
+    if (!geminiKey.trim()) {
+      showMessage(
+        'Cole sua chave Gemini API no formulário ao lado para reformatar matérias com IA.'
+      );
+      return;
+    }
+    setReformattingId(art.id);
+    try {
+      const result = await rewriteNewsWithGemini(
+        {
+          title: art.title,
+          description: art.content || art.subtitle || art.title,
+          link: art.sourceUrl || '',
+          pubDate: art.publishedAt,
+          sourceName: art.sourceName || art.author || 'Redação',
+          topic: art.category,
+          imageUrl: art.imageUrl,
+        },
+        settings.categories,
+        geminiKey
+      );
+      await saveArticle({
+        ...art,
+        title: result.title || art.title,
+        subtitle: result.subtitle || art.subtitle,
+        content: result.content || art.content,
+      });
+      await onRefresh();
+      showMessage('Matéria reformatada com IA e atualizada no jornal!');
+    } finally {
+      setReformattingId(null);
+    }
+  };
+
   const handleFetchTrending = async () => {
     setLoadingFeed(true);
     try {
@@ -1217,6 +1253,20 @@ export function AdminPanel({
                   </div>
                 </div>
                 <div className="flex shrink-0 flex-wrap gap-1.5">
+                  <button
+                    type="button"
+                    disabled={reformattingId === art.id}
+                    onClick={() => handleReformatExistingArticle(art)}
+                    className="inline-flex items-center gap-1 border border-amber-300 bg-amber-50 px-2 py-1 text-xs font-semibold text-amber-900 hover:border-amber-700 disabled:opacity-60"
+                    title="Reescrever e diagramar esta matéria com IA (negritos, subtítulos e parágrafos)"
+                  >
+                    {reformattingId === art.id ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Sparkles className="h-3.5 w-3.5 text-amber-700" />
+                    )}
+                    Formatar IA
+                  </button>
                   <button
                     type="button"
                     onClick={() => handleToggleArticleStatus(art)}
