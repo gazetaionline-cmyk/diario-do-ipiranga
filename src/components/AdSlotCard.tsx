@@ -95,7 +95,8 @@ export function AdSlotCard({
             >
               <img
                 src={ad.imageUrl}
-                alt={ad.title}
+                alt={`${ad.title} — ${ad.category || 'Classificados'} no Ipiranga`}
+                loading="lazy"
                 className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.02]"
               />
               {ad.galleryUrls && ad.galleryUrls.length > 0 && (
@@ -127,7 +128,8 @@ export function AdSlotCard({
             >
               <img
                 src={ad.imageUrl}
-                alt={ad.title}
+                alt={`${ad.title} — ${ad.category || 'Classificados'} no Ipiranga`}
+                loading="lazy"
                 className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.02]"
               />
               {ad.galleryUrls && ad.galleryUrls.length > 0 && (

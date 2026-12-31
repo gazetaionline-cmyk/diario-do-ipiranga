@@ -40,6 +40,7 @@ interface NewspaperHeaderProps {
   onOpenAdvertiser: () => void;
   activeRegion: string;
   onSelectRegion: (region: string) => void;
+  suppressH1?: boolean;
 }
 
 export function NewspaperHeader({
@@ -57,6 +58,7 @@ export function NewspaperHeader({
   onOpenAdvertiser,
   activeRegion: _activeRegion,
   onSelectRegion: _onSelectRegion,
+  suppressH1 = false,
 }: NewspaperHeaderProps) {
   const [horoscopeOpen, setHoroscopeOpen] = useState(false);
   const {
@@ -88,9 +90,9 @@ export function NewspaperHeader({
                 aria-hidden="true"
                 className="h-5 w-[1.5px] shrink-0 bg-[#0f2342]"
               />
-              <h1 className="font-newspaper-title truncate text-lg font-extrabold tracking-tight text-[#0f2342]">
+              <span className="font-newspaper-title truncate text-lg font-extrabold tracking-tight text-[#0f2342]">
                 {settings.title}
-              </h1>
+              </span>
             </div>
 
             <div className="flex shrink-0 items-center gap-1">
@@ -304,9 +306,15 @@ export function NewspaperHeader({
                 className="my-1.5 w-[2px] self-stretch bg-[#0f2342]"
               />
               <div className="text-left">
-                <h1 className="font-newspaper-title text-4xl font-extrabold leading-none tracking-tight text-[#0f2342] md:text-5xl lg:text-6xl">
-                  {settings.title}
-                </h1>
+                {activeSection === 'Capa' && !isAdminView && !isAdvertiserView && !suppressH1 ? (
+                  <h1 className="font-newspaper-title text-4xl font-extrabold leading-none tracking-tight text-[#0f2342] md:text-5xl lg:text-6xl">
+                    {settings.title}
+                  </h1>
+                ) : (
+                  <p className="font-newspaper-title text-4xl font-extrabold leading-none tracking-tight text-[#0f2342] md:text-5xl lg:text-6xl">
+                    {settings.title}
+                  </p>
+                )}
                 <p className="font-newspaper-body mt-1.5 text-sm italic text-[#1e3a5f] md:text-base">
                   {settings.subtitle}
                 </p>

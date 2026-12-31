@@ -8,11 +8,23 @@
         "function": "api"
       },
       {
+        "source": "/rss.xml",
+        "function": "api"
+      },
+      {
+        "source": "/feed.xml",
+        "function": "api"
+      },
+      {
         "source": "/api/**",
         "function": "api"
       },
       {
         "source": "/noticia/**",
+        "function": "api"
+      },
+      {
+        "source": "/anuncio/**",
         "function": "api"
       },
       {

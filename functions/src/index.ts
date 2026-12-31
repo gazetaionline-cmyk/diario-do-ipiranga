@@ -579,6 +579,68 @@ function resolveAbsoluteImageUrl(rawUrl: string, origin: string): string {
   return `${origin}/logo-ipiranga.png`;
 }
 
+function buildSeoHeadTags(params: {
+  pageTitle: string;
+  ogTitle: string;
+  description: string;
+  url: string;
+  imageUrl: string;
+  ogType: 'website' | 'article' | 'product';
+  jsonLd?: Record<string, unknown>;
+}): string {
+  const safeTitle = escapeXml(params.pageTitle);
+  const safeOgTitle = escapeXml(params.ogTitle);
+  const safeDesc = escapeXml(params.description);
+  const safeUrl = escapeXml(params.url);
+  const safeImg = escapeXml(params.imageUrl);
+
+  const tags = [
+    `<title>${safeTitle}</title>`,
+    `<meta name="description" content="${safeDesc}" />`,
+    `<meta property="og:type" content="${params.ogType}" />`,
+    `<meta property="og:locale" content="pt_BR" />`,
+    `<meta property="og:site_name" content="Diário do Ipiranga" />`,
+    `<meta property="og:title" content="${safeOgTitle}" />`,
+    `<meta property="og:description" content="${safeDesc}" />`,
+    `<meta property="og:url" content="${safeUrl}" />`,
+    `<meta property="og:image" content="${safeImg}" />`,
+    `<meta property="og:image:alt" content="${safeOgTitle}" />`,
+    `<meta name="twitter:card" content="summary_large_image" />`,
+    `<meta name="twitter:title" content="${safeOgTitle}" />`,
+    `<meta name="twitter:description" content="${safeDesc}" />`,
+    `<meta name="twitter:image" content="${safeImg}" />`,
+    `<link rel="canonical" href="${safeUrl}" />`,
+  ];
+
+  if (params.jsonLd) {
+    const safeJsonLd = JSON.stringify(params.jsonLd).replace(/</g, '\\u003c');
+    tags.push(
+      `<script id="seo-json-ld" type="application/ld+json">${safeJsonLd}</script>`
+    );
+  }
+
+  return tags.join('\n    ');
+}
+
+function renderHtmlWithSeoHead(
+  baseHtml: string | null,
+  pageUrl: string,
+  headTags: string
+): string {
+  if (baseHtml) {
+    return baseHtml
+      .replace(/<title>[\s\S]*?<\/title>/i, '')
+      .replace(/<meta\s+name="description"[\s\S]*?\/>/i, '')
+      .replace(/<meta\s+property="og:[^"]*"[\s\S]*?\/>/gi, '')
+      .replace(/<link\s+rel="canonical"[\s\S]*?\/>/i, '')
+      .replace(/<script\s+id="seo-json-ld"[\s\S]*?<\/script>/i, '')
+      .replace('</head>', `    ${headTags}\n  </head>`);
+  }
+  return `<!doctype html><html lang="pt-BR"><head><meta charset="UTF-8" />${headTags}</head><body><script>window.location.replace(${JSON.stringify(
+    pageUrl
+  )});</script></body></html>`;
+}
+
 async function handleArticlePageMeta(
   req: Request,
   res: Response,
@@ -615,47 +677,259 @@ async function handleArticlePageMeta(
     origin
   );
 
-  const safeTitle = escapeXml(pageTitle);
-  const safeOgTitle = escapeXml(rawTitle);
-  const safeDesc = escapeXml(rawSubtitle);
-  const safeUrl = escapeXml(pageUrl);
-  const safeImg = escapeXml(imageUrl);
+  const newsJsonLd: Record<string, unknown> = {
+    '@context': 'https://schema.org',
+    '@type': 'NewsArticle',
+    headline: rawTitle,
+    description: rawSubtitle,
+    image: [imageUrl],
+    mainEntityOfPage: {
+      '@type': 'WebPage',
+      '@id': pageUrl,
+    },
+    publisher: {
+      '@type': 'Organization',
+      name: 'Diário do Ipiranga',
+      logo: {
+        '@type': 'ImageObject',
+        url: `${origin}/logo-ipiranga.png`,
+      },
+    },
+  };
 
-  const ogTags = [
-    `<title>${safeTitle}</title>`,
-    `<meta name="description" content="${safeDesc}" />`,
-    `<meta property="og:type" content="article" />`,
-    `<meta property="og:locale" content="pt_BR" />`,
-    `<meta property="og:site_name" content="Diário do Ipiranga" />`,
-    `<meta property="og:title" content="${safeOgTitle}" />`,
-    `<meta property="og:description" content="${safeDesc}" />`,
-    `<meta property="og:url" content="${safeUrl}" />`,
-    `<meta property="og:image" content="${safeImg}" />`,
-    `<meta property="og:image:alt" content="${safeOgTitle}" />`,
-    `<meta name="twitter:card" content="summary_large_image" />`,
-    `<meta name="twitter:title" content="${safeOgTitle}" />`,
-    `<meta name="twitter:description" content="${safeDesc}" />`,
-    `<meta name="twitter:image" content="${safeImg}" />`,
-    `<link rel="canonical" href="${safeUrl}" />`,
-  ].join('\n    ');
-
-  let html: string;
-  if (baseHtml) {
-    html = baseHtml
-      .replace(/<title>[\s\S]*?<\/title>/i, '')
-      .replace(/<meta\s+name="description"[\s\S]*?\/>/i, '')
-      .replace(/<meta\s+property="og:[^"]*"[\s\S]*?\/>/gi, '')
-      .replace(/<link\s+rel="canonical"[\s\S]*?\/>/i, '')
-      .replace('</head>', `    ${ogTags}\n  </head>`);
-  } else {
-    html = `<!doctype html><html lang="pt-BR"><head><meta charset="UTF-8" />${ogTags}</head><body><script>window.location.replace(${JSON.stringify(
-      pageUrl
-    )});</script></body></html>`;
+  if (article.data.publishedAt) {
+    newsJsonLd.datePublished = String(article.data.publishedAt);
+  }
+  if (article.data.author) {
+    newsJsonLd.author = {
+      '@type': 'Person',
+      name: String(article.data.author),
+    };
+  }
+  if (article.data.category) {
+    newsJsonLd.articleSection = String(article.data.category);
   }
 
+  const headTags = buildSeoHeadTags({
+    pageTitle,
+    ogTitle: rawTitle,
+    description: rawSubtitle,
+    url: pageUrl,
+    imageUrl,
+    ogType: 'article',
+    jsonLd: newsJsonLd,
+  });
+
+  const html = renderHtmlWithSeoHead(baseHtml, pageUrl, headTags);
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
   res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=600');
   res.status(200).send(html);
+}
+
+async function findActiveAdBySlugOrId(
+  slugOrId: string
+): Promise<{ id: string; data: admin.firestore.DocumentData } | null> {
+  if (!slugOrId) return null;
+
+  const directSnap = await db.collection('ads').doc(slugOrId).get();
+  if (directSnap.exists && directSnap.data()?.status === 'active') {
+    return { id: directSnap.id, data: directSnap.data() || {} };
+  }
+
+  const slugSnap = await db
+    .collection('ads')
+    .where('slug', '==', slugOrId)
+    .where('status', '==', 'active')
+    .limit(1)
+    .get();
+  if (!slugSnap.empty) {
+    const doc = slugSnap.docs[0];
+    return { id: doc.id, data: doc.data() || {} };
+  }
+
+  return null;
+}
+
+async function handleAdPageMeta(
+  req: Request,
+  res: Response,
+  route: string
+): Promise<void> {
+  const origin = getRequestOrigin(req);
+  const slugOrId = decodeURIComponent(route.slice('/anuncio/'.length)).split('/')[0];
+  const [ad, baseHtml] = await Promise.all([
+    findActiveAdBySlugOrId(slugOrId),
+    fetchBaseIndexHtml(origin),
+  ]);
+
+  if (!ad) {
+    if (baseHtml) {
+      res.setHeader('Content-Type', 'text/html; charset=utf-8');
+      res.status(200).send(baseHtml);
+      return;
+    }
+    res.redirect(302, `${origin}/`);
+    return;
+  }
+
+  const rawTitle = String(ad.data.title || 'Anúncio').trim();
+  const category = String(ad.data.category || 'Classificados').trim();
+  const price =
+    typeof ad.data.price === 'number' && ad.data.price > 0
+      ? ad.data.price
+      : null;
+  const formattedPrice =
+    price !== null
+      ? new Intl.NumberFormat('pt-BR', {
+          style: 'currency',
+          currency: 'BRL',
+        }).format(price)
+      : null;
+
+  const ogTitle = formattedPrice ? `${rawTitle} (${formattedPrice})` : rawTitle;
+  const pageTitle = `${ogTitle} — ${category} | Diário do Ipiranga`;
+  const rawBody = String(ad.data.body || rawTitle)
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 180);
+  const description = ad.data.location
+    ? `${rawBody} • ${String(ad.data.location).trim()}`.slice(0, 200)
+    : rawBody;
+  const pageUrl = `${origin}${route}`;
+  const imageUrl = resolveAbsoluteImageUrl(
+    String(ad.data.imageUrl || ''),
+    origin
+  );
+
+  const isLocalBusiness = category === 'Guia Comercial';
+  const adJsonLd: Record<string, unknown> = isLocalBusiness
+    ? {
+        '@context': 'https://schema.org',
+        '@type': 'LocalBusiness',
+        name: rawTitle,
+        description,
+        image: imageUrl,
+        url: pageUrl,
+        ...(ad.data.location
+          ? {
+              address: {
+                '@type': 'PostalAddress',
+                streetAddress: String(ad.data.location),
+                addressLocality: 'São Paulo',
+                addressRegion: 'SP',
+                addressCountry: 'BR',
+              },
+            }
+          : {}),
+        ...(ad.data.whatsapp || ad.data.contact
+          ? { telephone: String(ad.data.whatsapp || ad.data.contact) }
+          : {}),
+      }
+    : {
+        '@context': 'https://schema.org',
+        '@type': 'Product',
+        name: rawTitle,
+        description,
+        image: imageUrl,
+        url: pageUrl,
+        category,
+        ...(price !== null
+          ? {
+              offers: {
+                '@type': 'Offer',
+                price: price.toFixed(2),
+                priceCurrency: 'BRL',
+                availability: 'https://schema.org/InStock',
+                url: pageUrl,
+              },
+            }
+          : {}),
+      };
+
+  const headTags = buildSeoHeadTags({
+    pageTitle,
+    ogTitle,
+    description,
+    url: pageUrl,
+    imageUrl,
+    ogType: isLocalBusiness ? 'website' : 'product',
+    jsonLd: adJsonLd,
+  });
+
+  const html = renderHtmlWithSeoHead(baseHtml, pageUrl, headTags);
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=600');
+  res.status(200).send(html);
+}
+
+async function handleRssFeed(req: Request, res: Response): Promise<void> {
+  const baseUrl = getPublicBaseUrl(req);
+  const feedUrl = `${baseUrl}/rss.xml`;
+  const articlesSnap = await db
+    .collection('articles')
+    .where('status', '==', 'published')
+    .limit(100)
+    .get();
+
+  const sortedArticles = articlesSnap.docs
+    .map((doc) => ({ id: doc.id, data: doc.data() || {} }))
+    .sort((a, b) => {
+      const timeA = Date.parse(String(a.data.publishedAt || '')) || 0;
+      const timeB = Date.parse(String(b.data.publishedAt || '')) || 0;
+      return timeB - timeA;
+    })
+    .slice(0, 30);
+
+  const itemsXml = sortedArticles
+    .map(({ id, data }) => {
+      const title = String(data.title || 'Notícia').trim();
+      const titleSlug = slugifyForSitemap(title);
+      const path = titleSlug ? `/noticia/${titleSlug}-${id}` : `/noticia/${id}`;
+      const link = `${baseUrl}${path}`;
+      const description = String(data.subtitle || data.content || title)
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, 300);
+      const category = String(data.category || 'Notícias').trim();
+      const pubTimestamp = Date.parse(String(data.publishedAt || ''));
+      const pubDate = Number.isFinite(pubTimestamp)
+        ? new Date(pubTimestamp).toUTCString()
+        : new Date().toUTCString();
+      const imageUrl = data.imageUrl
+        ? resolveAbsoluteImageUrl(String(data.imageUrl), baseUrl)
+        : '';
+
+      const enclosureTag = imageUrl
+        ? `\n      <enclosure url="${escapeXml(imageUrl)}" type="image/jpeg" />`
+        : '';
+
+      return `    <item>
+      <title>${escapeXml(title)}</title>
+      <link>${escapeXml(link)}</link>
+      <guid isPermaLink="true">${escapeXml(link)}</guid>
+      <pubDate>${escapeXml(pubDate)}</pubDate>
+      <category>${escapeXml(category)}</category>
+      <description>${escapeXml(description)}</description>${enclosureTag}
+    </item>`;
+    })
+    .join('\n');
+
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+  <channel>
+    <title>Diário do Ipiranga — Notícias</title>
+    <link>${escapeXml(baseUrl)}</link>
+    <description>Notícias, classificados, serviços e acontecimentos do Ipiranga e região.</description>
+    <language>pt-BR</language>
+    <atom:link href="${escapeXml(feedUrl)}" rel="self" type="application/rss+xml" />
+${itemsXml}
+  </channel>
+</rss>
+`;
+
+  res.setHeader('Content-Type', 'application/rss+xml; charset=utf-8');
+  res.setHeader('Cache-Control', 'public, max-age=900, s-maxage=900');
+  res.status(200).send(xml);
 }
 
 function getResendApiKey(): string {
@@ -1794,14 +2068,29 @@ async function handleNewsletterSendDaily(req: Request, res: Response): Promise<v
   });
 }
 
-async function runScheduledNewsletterSlot(hour: 8 | 14 | 18): Promise<void> {
+function getSaoPauloHour(): number {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'America/Sao_Paulo',
+    hour: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(new Date());
+  const hourStr = parts.find((p) => p.type === 'hour')?.value || '0';
+  const parsed = Number.parseInt(hourStr, 10);
+  return Number.isFinite(parsed) ? parsed % 24 : 0;
+}
+
+async function runScheduledNewsletterSlot(hour: number): Promise<void> {
   const settingsSnap = await db.collection('settings').doc('newspaper').get();
   const rawHours = settingsSnap.data()?.newsletterScheduleHours;
-  const enabledHours: number[] = Array.isArray(rawHours) ? rawHours : [8];
+  const enabledHours: number[] = Array.isArray(rawHours)
+    ? rawHours
+        .map((h) => Number(h))
+        .filter((h) => Number.isInteger(h) && h >= 0 && h <= 23)
+    : [8];
   const label = `${String(hour).padStart(2, '0')}h`;
 
   if (!enabledHours.includes(hour)) {
-    console.log(`Newsletter ${label} desativada nas configurações do admin. Pulando.`);
+    console.log(`Newsletter ${label} não configurada para este horário. Pulando.`);
     return;
   }
 
@@ -1817,34 +2106,16 @@ async function runScheduledNewsletterSlot(hour: 8 | 14 | 18): Promise<void> {
     mode: 'scheduled_daily',
   });
 
-  console.log(`Resultado dailyNewsletter${label}:`, result);
+  console.log(`Resultado dailyNewsletter (${label}):`, result);
 }
 
-export const dailyNewsletter08h = onSchedule(
+export const dailyNewsletterHourly = onSchedule(
   {
-    schedule: '0 8 * * *',
+    schedule: '0 * * * *',
     timeZone: 'America/Sao_Paulo',
     region: 'us-central1',
   },
-  async () => runScheduledNewsletterSlot(8)
-);
-
-export const dailyNewsletter14h = onSchedule(
-  {
-    schedule: '0 14 * * *',
-    timeZone: 'America/Sao_Paulo',
-    region: 'us-central1',
-  },
-  async () => runScheduledNewsletterSlot(14)
-);
-
-export const dailyNewsletter18h = onSchedule(
-  {
-    schedule: '0 18 * * *',
-    timeZone: 'America/Sao_Paulo',
-    region: 'us-central1',
-  },
-  async () => runScheduledNewsletterSlot(18)
+  async () => runScheduledNewsletterSlot(getSaoPauloHour())
 );
 
 export const api = onRequest({ region: 'us-central1', cors: true }, async (req, res) => {
@@ -1856,8 +2127,18 @@ export const api = onRequest({ region: 'us-central1', cors: true }, async (req, 
       return;
     }
 
+    if (route === '/rss.xml' || route === '/feed.xml') {
+      await handleRssFeed(req, res);
+      return;
+    }
+
     if (route.startsWith('/noticia/')) {
       await handleArticlePageMeta(req, res, route);
+      return;
+    }
+
+    if (route.startsWith('/anuncio/')) {
+      await handleAdPageMeta(req, res, route);
       return;
     }
 

@@ -93,11 +93,11 @@ export function NewsArchiveSection({
     <section className="py-4">
       <div className="mb-5 flex flex-wrap items-start justify-between gap-3 border-b-2 border-[#0f2342] pb-4">
         <div>
-          <h2 className="font-newspaper-title text-2xl font-extrabold text-[#0f2342] sm:text-3xl">
-            Arquivo de Notícias{selectedCategory !== 'Todas' ? ` • ${selectedCategory}` : ''}
-          </h2>
-          <p className="font-newspaper-body mt-1 text-sm text-[#1e3a5f]">
-            Edições de hoje, ontem e dias anteriores organizadas por data.
+          <h1 className="font-newspaper-title text-2xl font-extrabold text-[#0f2342] sm:text-3xl">
+            Notícias do Ipiranga e Região{selectedCategory !== 'Todas' ? ` • ${selectedCategory}` : ''}
+          </h1>
+          <p className="font-newspaper-body mt-1 max-w-2xl text-sm text-[#1e3a5f]">
+            Acompanhe os principais acontecimentos do Ipiranga, Sacomã, Vila Monumento, Cursino e zona sul de São Paulo.
           </p>
         </div>
 
@@ -168,7 +168,8 @@ export function NewsArchiveSection({
                         <div className="mt-2.5 overflow-hidden border border-[#0f2342]/15">
                           <img
                             src={art.imageUrl}
-                            alt={art.title}
+                            alt={`${art.title} — ${art.category} no Ipiranga`}
+                            loading="lazy"
                             className="h-36 w-full object-cover"
                           />
                         </div>

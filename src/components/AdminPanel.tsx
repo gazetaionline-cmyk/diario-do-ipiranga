@@ -5,9 +5,12 @@ import {
 } from 'firebase/auth';
 import {
   Check,
+  Clock,
   ExternalLink,
+  Eye,
   EyeOff,
   FileText,
+  List,
   Loader2,
   LogOut,
   Mail,
@@ -24,8 +27,10 @@ import {
   Tag,
   Trash2,
   Users,
+  Wand2,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { RichArticleContent } from './RichArticleContent';
 import { auth, isFirebaseConfigured } from '../lib/firebase';
 import {
   fetchNewsletterSubscribers,
@@ -104,7 +109,87 @@ export function AdminPanel({
   const [artImageUrl, setArtImageUrl] = useState('');
   const [artContent, setArtContent] = useState('');
   const [artFeatured, setArtFeatured] = useState(false);
+  const [previewArticle, setPreviewArticle] = useState(false);
   const contentTextareaRef = useRef<HTMLTextAreaElement | null>(null);
+
+  const formatAdminDateTime = (iso?: string): string => {
+    if (!iso) return '—';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return '—';
+    return new Intl.DateTimeFormat('pt-BR', {
+      dateStyle: 'short',
+      timeStyle: 'short',
+    }).format(d);
+  };
+
+  const handleAutoFormatContent = () => {
+    const raw = artContent.trim();
+    if (!raw) return;
+
+    // Se já tem quebras duplas e marcações, apenas normaliza espaçamento
+    const hasTags = /<(strong|em|h2|h3|blockquote|link)>/i.test(raw);
+    const lines = raw
+      .replace(/\r\n/g, '\n')
+      .split('\n')
+      .map((l) => l.trim())
+      .filter(Boolean);
+
+    const formattedBlocks: string[] = [];
+    for (const line of lines) {
+      if (
+        /^<(h2|h3|blockquote)>|^#{2,3}\s+|^>\s+|^[-*•]\s+/i.test(line) ||
+        hasTags
+      ) {
+        formattedBlocks.push(line);
+        continue;
+      }
+
+      // Divide blocos longos sem formatação em parágrafos de até 2 frases
+      const sentences = line
+        .split(/(?<=[.!?])\s+/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+
+      if (sentences.length <= 2) {
+        formattedBlocks.push(line);
+      } else {
+        for (let i = 0; i < sentences.length; i += 2) {
+          formattedBlocks.push(sentences.slice(i, i + 2).join(' '));
+        }
+      }
+    }
+
+    const result = formattedBlocks
+      .map((block) =>
+        /^Com informações de /i.test(block) && !/<em>/i.test(block)
+          ? `<em>${block}</em>`
+          : block
+      )
+      .join('\n\n');
+
+    setArtContent(result);
+    showMessage('Texto organizado em parágrafos para facilitar a leitura!');
+  };
+
+  const insertBulletListItem = () => {
+    const el = contentTextareaRef.current;
+    if (!el) {
+      setArtContent((prev) => `${prev}${prev ? '\n' : ''}- Item da lista`);
+      return;
+    }
+    const start = el.selectionStart ?? artContent.length;
+    const end = el.selectionEnd ?? artContent.length;
+    const selected = artContent.slice(start, end) || 'Item da lista';
+    const prefix = start > 0 && artContent[start - 1] !== '\n' ? '\n' : '';
+    const suffix = end < artContent.length && artContent[end] !== '\n' ? '\n' : '';
+    const inserted = `${prefix}- ${selected}${suffix}`;
+    setArtContent(artContent.slice(0, start) + inserted + artContent.slice(end));
+    requestAnimationFrame(() => {
+      el.focus();
+      const innerStart = start + prefix.length + 2;
+      el.setSelectionRange(innerStart, innerStart + selected.length);
+    });
+  };
 
   const wrapContentWithTag = (
     tag: 'strong' | 'em' | 'h3' | 'blockquote' | 'link'
@@ -197,9 +282,37 @@ export function AdminPanel({
   const [nlTestEmail, setNlTestEmail] = useState(ADMIN_EMAIL);
   const [sendingNewsletter, setSendingNewsletter] = useState(false);
   const [savingScheduleHours, setSavingScheduleHours] = useState(false);
+  const [savingSocialScheduleHours, setSavingSocialScheduleHours] = useState(false);
   const [socialLogs, setSocialLogs] = useState<SocialLogEntry[]>([]);
   const [loadingSocialLogs, setLoadingSocialLogs] = useState(false);
   const [socialFilter, setSocialFilter] = useState<'all' | SocialChannel>('all');
+
+  const toScheduleSlots = (
+    hours: number[] | undefined,
+    fallback: number[]
+  ): [string, string, string] => {
+    const list = Array.isArray(hours) ? hours : fallback;
+    return [
+      list[0] !== undefined ? String(list[0]) : '',
+      list[1] !== undefined ? String(list[1]) : '',
+      list[2] !== undefined ? String(list[2]) : '',
+    ];
+  };
+
+  const [nlHourSlots, setNlHourSlots] = useState<[string, string, string]>(() =>
+    toScheduleSlots(settings.newsletterScheduleHours, [8])
+  );
+  const [socialHourSlots, setSocialHourSlots] = useState<[string, string, string]>(
+    () => toScheduleSlots(settings.socialScheduleHours, [8, 14, 18])
+  );
+
+  useEffect(() => {
+    setNlHourSlots(toScheduleSlots(settings.newsletterScheduleHours, [8]));
+  }, [settings.newsletterScheduleHours]);
+
+  useEffect(() => {
+    setSocialHourSlots(toScheduleSlots(settings.socialScheduleHours, [8, 14, 18]));
+  }, [settings.socialScheduleHours]);
 
   const loadSocialLogsData = async () => {
     setLoadingSocialLogs(true);
@@ -241,35 +354,70 @@ export function AdminPanel({
     ? settings.newsletterScheduleHours
     : [8];
 
-  const handleToggleNewsletterHour = async (hour: 8 | 14 | 18) => {
-    setSavingScheduleHours(true);
+  const activeSocialHours = Array.isArray(settings.socialScheduleHours)
+    ? settings.socialScheduleHours
+    : [8, 14, 18];
+
+  const parseScheduleHourSlots = (
+    slots: [string, string, string]
+  ): number[] | null => {
+    const parsed: number[] = [];
+    for (const raw of slots) {
+      const trimmed = raw.trim();
+      if (!trimmed) continue;
+      const num = Number(trimmed);
+      if (!Number.isInteger(num) || num < 0 || num > 23) {
+        return null;
+      }
+      if (!parsed.includes(num)) {
+        parsed.push(num);
+      }
+    }
+    return parsed.sort((a, b) => a - b);
+  };
+
+  const handleSaveScheduleHours = async (
+    target: 'newsletter' | 'social'
+  ) => {
+    const isNewsletter = target === 'newsletter';
+    const slots = isNewsletter ? nlHourSlots : socialHourSlots;
+    const parsed = parseScheduleHourSlots(slots);
+    if (parsed === null) {
+      showMessage('Informe apenas horas inteiras entre 0 e 23 (ou deixe em branco para desativar).');
+      return;
+    }
+
+    const setSaving = isNewsletter
+      ? setSavingScheduleHours
+      : setSavingSocialScheduleHours;
+    setSaving(true);
     try {
-      const current = Array.isArray(settings.newsletterScheduleHours)
-        ? settings.newsletterScheduleHours
-        : [8];
-      const next = current.includes(hour)
-        ? current.filter((h) => h !== hour)
-        : [...current, hour].sort((a, b) => a - b);
-      const updated: NewspaperSettings = {
-        ...settings,
-        newsletterScheduleHours: next,
-      };
+      const updated: NewspaperSettings = isNewsletter
+        ? { ...settings, newsletterScheduleHours: parsed }
+        : { ...settings, socialScheduleHours: parsed };
       await saveSettings(updated);
-      setDraftSettings((prev) => ({ ...prev, newsletterScheduleHours: next }));
+      setDraftSettings((prev) =>
+        isNewsletter
+          ? { ...prev, newsletterScheduleHours: parsed }
+          : { ...prev, socialScheduleHours: parsed }
+      );
       await onRefresh();
+      const label = isNewsletter ? 'da newsletter' : 'das redes sociais';
       showMessage(
-        next.length > 0
-          ? `Horários automáticos da newsletter atualizados: ${next
-              .map((h) => `${String(h).padStart(2, '0')}h`)
+        parsed.length > 0
+          ? `Horários automáticos ${label} atualizados: ${parsed
+              .map((h) => `${String(h).padStart(2, '0')}:00`)
               .join(', ')}.`
-          : 'Envio automático da newsletter pausado.'
+          : `Envio automático ${label} pausado.`
       );
     } catch (err) {
       showMessage(
-        err instanceof Error ? err.message : 'Erro ao salvar horários da newsletter.'
+        err instanceof Error
+          ? err.message
+          : 'Erro ao salvar horários de envio.'
       );
     } finally {
-      setSavingScheduleHours(false);
+      setSaving(false);
     }
   };
 
@@ -440,11 +588,17 @@ export function AdminPanel({
     setArtImageUrl('');
     setArtContent('');
     setArtFeatured(false);
+    setPreviewArticle(false);
   };
 
   const handleSaveArticle = async (e: React.FormEvent) => {
     e.preventDefault();
+    const existing = editingId
+      ? articles.find((a) => a.id === editingId)
+      : undefined;
+
     await saveArticle({
+      ...(existing || {}),
       id: editingId,
       title: artTitle.trim(),
       subtitle: artSubtitle.trim(),
@@ -453,8 +607,8 @@ export function AdminPanel({
       imageUrl: artImageUrl.trim(),
       content: artContent.trim(),
       featured: artFeatured,
-      publishedAt: new Date().toISOString(),
-      status: 'published',
+      publishedAt: existing?.publishedAt || new Date().toISOString(),
+      status: existing?.status || 'published',
     });
     resetArticleForm();
     await onRefresh();
@@ -892,16 +1046,62 @@ export function AdminPanel({
                 >
                   Link
                 </button>
+                <button
+                  type="button"
+                  onClick={insertBulletListItem}
+                  className="inline-flex items-center gap-1 border border-stone-300 bg-white px-2 py-0.5 text-[11px] font-semibold text-stone-800 hover:border-stone-900"
+                  title="Adicionar item de lista (- item)"
+                >
+                  <List className="h-3 w-3" />
+                  Lista
+                </button>
+                <button
+                  type="button"
+                  onClick={handleAutoFormatContent}
+                  className="inline-flex items-center gap-1 border border-stone-300 bg-white px-2 py-0.5 text-[11px] font-semibold text-stone-800 hover:border-stone-900"
+                  title="Dividir texto corrido em parágrafos legíveis"
+                >
+                  <Wand2 className="h-3 w-3" />
+                  Organizar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPreviewArticle((prev) => !prev)}
+                  className={`ml-auto inline-flex items-center gap-1 border px-2 py-0.5 text-[11px] font-bold ${
+                    previewArticle
+                      ? 'border-amber-800 bg-amber-700 text-white'
+                      : 'border-stone-300 bg-white text-stone-800 hover:border-stone-900'
+                  }`}
+                  title="Visualizar como a matéria ficará formatada no jornal"
+                >
+                  <Eye className="h-3 w-3" />
+                  {previewArticle ? 'Editar' : 'Prévia'}
+                </button>
               </div>
-              <textarea
-                ref={contentTextareaRef}
-                rows={5}
-                required
-                value={artContent}
-                onChange={(e) => setArtContent(e.target.value)}
-                placeholder="Corpo da matéria... (use a barra acima, tags <strong>, <em>, <h3>, <blockquote>, <link> ou clique em Melhorar com IA)"
-                className="w-full border border-stone-400 bg-white px-3 py-2 text-sm"
-              />
+              {previewArticle ? (
+                <div className="max-h-72 overflow-y-auto border border-stone-300 bg-[#fdfbf3] px-4 py-3">
+                  {artContent.trim() ? (
+                    <RichArticleContent
+                      content={artContent}
+                      articleTitle={artTitle || 'Prévia da matéria'}
+                    />
+                  ) : (
+                    <p className="text-xs italic text-stone-500">
+                      Digite o conteúdo para visualizar a formatação.
+                    </p>
+                  )}
+                </div>
+              ) : (
+                <textarea
+                  ref={contentTextareaRef}
+                  rows={6}
+                  required
+                  value={artContent}
+                  onChange={(e) => setArtContent(e.target.value)}
+                  placeholder="Corpo da matéria... (use a barra acima, tags <strong>, <em>, <h3>, <blockquote>, <link>, listas com '- ' ou clique em Melhorar com IA)"
+                  className="w-full border border-stone-400 bg-white px-3 py-2 text-sm"
+                />
+              )}
             </div>
             <label className="flex items-center gap-2 text-xs font-semibold text-stone-700">
               <input
@@ -994,6 +1194,27 @@ export function AdminPanel({
                     {art.title}
                   </h4>
                   <p className="text-xs text-stone-500">Por {art.author}</p>
+                  <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-stone-600">
+                    <span className="inline-flex items-center gap-1 font-medium">
+                      <Clock className="h-3 w-3 text-amber-800" />
+                      {art.fetchedAt || art.isAutoGenerated
+                        ? `Buscada no site em: ${formatAdminDateTime(
+                            art.fetchedAt || art.publishedAt
+                          )}`
+                        : `Publicada em: ${formatAdminDateTime(art.publishedAt)}`}
+                    </span>
+                    {art.sourceUrl && (
+                      <a
+                        href={art.sourceUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 font-semibold text-amber-800 hover:underline"
+                      >
+                        <ExternalLink className="h-3 w-3" />
+                        Ver fonte
+                      </a>
+                    )}
+                  </div>
                 </div>
                 <div className="flex shrink-0 flex-wrap gap-1.5">
                   <button
@@ -1116,6 +1337,15 @@ export function AdminPanel({
                         <span>{item.topic}</span>
                         <span>•</span>
                         <span>{item.sourceName}</span>
+                        {item.pubDate && (
+                          <>
+                            <span>•</span>
+                            <span className="inline-flex items-center gap-1 text-stone-600">
+                              <Clock className="h-3 w-3" />
+                              {formatAdminDateTime(item.pubDate)}
+                            </span>
+                          </>
+                        )}
                         {alreadyImported && (
                           <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-emerald-800">
                             Já importada
@@ -1840,27 +2070,48 @@ export function AdminPanel({
 
               <div className="mt-2.5 flex flex-wrap items-center gap-2">
                 <span className="font-bold uppercase text-amber-900">
-                  Horários de envio:
+                  Horários de envio (0–23h):
                 </span>
-                {([8, 14, 18] as const).map((hour) => {
-                  const enabled = activeNewsletterHours.includes(hour);
-                  return (
-                    <button
-                      key={hour}
-                      type="button"
-                      disabled={savingScheduleHours}
-                      onClick={() => void handleToggleNewsletterHour(hour)}
-                      className={`inline-flex items-center gap-1.5 border px-2.5 py-1 text-xs font-bold transition ${
-                        enabled
-                          ? 'border-amber-900 bg-amber-900 text-white'
-                          : 'border-amber-400 bg-white text-amber-900 hover:bg-amber-100'
-                      } disabled:opacity-60`}
-                    >
-                      <span>{enabled ? '✓' : '+'}</span>
-                      {String(hour).padStart(2, '0')}:00
-                    </button>
-                  );
-                })}
+                {[0, 1, 2].map((idx) => (
+                  <label
+                    key={idx}
+                    className="inline-flex items-center gap-1 border border-amber-400 bg-white px-2 py-1 text-xs font-semibold text-amber-950"
+                  >
+                    <span className="text-[11px] uppercase text-amber-700">
+                      #{idx + 1}
+                    </span>
+                    <input
+                      type="number"
+                      min={0}
+                      max={23}
+                      step={1}
+                      placeholder="--"
+                      value={nlHourSlots[idx]}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setNlHourSlots((prev) => {
+                          const next: [string, string, string] = [...prev] as [
+                            string,
+                            string,
+                            string,
+                          ];
+                          next[idx] = val;
+                          return next;
+                        });
+                      }}
+                      className="w-12 bg-transparent text-center font-bold text-amber-950 outline-none"
+                    />
+                    <span className="text-amber-700">:00</span>
+                  </label>
+                ))}
+                <button
+                  type="button"
+                  disabled={savingScheduleHours}
+                  onClick={() => void handleSaveScheduleHours('newsletter')}
+                  className="border border-amber-900 bg-amber-900 px-3 py-1 text-xs font-bold text-white transition hover:bg-amber-800 disabled:opacity-60"
+                >
+                  {savingScheduleHours ? 'Salvando...' : 'Salvar horários'}
+                </button>
               </div>
 
               <div className="mt-2.5 flex flex-wrap gap-2">
@@ -2163,29 +2414,91 @@ export function AdminPanel({
       {/* ABA REDES SOCIAIS */}
       {tab === 'social' && (
         <div className="mt-6 space-y-5">
-          <div className="flex flex-wrap items-center justify-between gap-3 border border-stone-300 bg-[#fbf8f1] p-4">
-            <div>
-              <h3 className="font-newspaper-title text-lg font-bold text-stone-900">
-                Redes Sociais &amp; Log de Envios
-              </h3>
-              <p className="mt-0.5 text-xs text-stone-600">
-                No <strong>X (Twitter)</strong>, o robô publica as{' '}
-                <strong>3 principais notícias do dia</strong> automaticamente às{' '}
-                <strong>08:00</strong>, <strong>14:00</strong> e{' '}
-                <strong>18:00</strong> (horário de Brasília).
-              </p>
+          <div className="border border-stone-300 bg-[#fbf8f1] p-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 className="font-newspaper-title text-lg font-bold text-stone-900">
+                  Redes Sociais &amp; Log de Envios
+                </h3>
+                <p className="mt-0.5 text-xs text-stone-600">
+                  {activeSocialHours.length > 0 ? (
+                    <>
+                      No <strong>X (Twitter)</strong>, o robô publica as
+                      principais notícias do dia automaticamente às{' '}
+                      <strong>
+                        {activeSocialHours
+                          .map((h) => `${String(h).padStart(2, '0')}:00`)
+                          .join(', ')}
+                      </strong>{' '}
+                      (horário de Brasília).
+                    </>
+                  ) : (
+                    <>
+                      Envio automático nas redes sociais{' '}
+                      <strong>pausado</strong>. Defina ao menos um horário
+                      abaixo para reativar.
+                    </>
+                  )}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => void loadSocialLogsData()}
+                disabled={loadingSocialLogs}
+                className="inline-flex items-center gap-1.5 border border-stone-300 bg-white px-3 py-1.5 text-xs font-semibold text-stone-700 hover:border-stone-900"
+              >
+                <RefreshCw
+                  className={`h-3.5 w-3.5 ${loadingSocialLogs ? 'animate-spin' : ''}`}
+                />
+                Atualizar Log
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={() => void loadSocialLogsData()}
-              disabled={loadingSocialLogs}
-              className="inline-flex items-center gap-1.5 border border-stone-300 bg-white px-3 py-1.5 text-xs font-semibold text-stone-700 hover:border-stone-900"
-            >
-              <RefreshCw
-                className={`h-3.5 w-3.5 ${loadingSocialLogs ? 'animate-spin' : ''}`}
-              />
-              Atualizar Log
-            </button>
+
+            <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-stone-200 pt-3 text-xs">
+              <span className="font-bold uppercase text-stone-800">
+                Horários de envio (0–23h):
+              </span>
+              {[0, 1, 2].map((idx) => (
+                <label
+                  key={idx}
+                  className="inline-flex items-center gap-1 border border-stone-300 bg-white px-2 py-1 text-xs font-semibold text-stone-900"
+                >
+                  <span className="text-[11px] uppercase text-stone-500">
+                    #{idx + 1}
+                  </span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={23}
+                    step={1}
+                    placeholder="--"
+                    value={socialHourSlots[idx]}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setSocialHourSlots((prev) => {
+                        const next: [string, string, string] = [...prev] as [
+                          string,
+                          string,
+                          string,
+                        ];
+                        next[idx] = val;
+                        return next;
+                      });
+                    }}
+                    className="w-12 bg-transparent text-center font-bold text-stone-900 outline-none"
+                  />
+                  <span className="text-stone-500">:00</span>
+                </label>
+              ))}
+              <button
+                type="button"
+                disabled={savingSocialScheduleHours}
+                onClick={() => void handleSaveScheduleHours('social')}
+                className="border border-stone-900 bg-stone-900 px-3 py-1 text-xs font-bold text-white transition hover:bg-stone-800 disabled:opacity-60"
+              >
+                {savingSocialScheduleHours ? 'Salvando...' : 'Salvar horários'}
+              </button>
+            </div>
           </div>
 
           <div className="grid grid-cols-2 gap-3 text-xs sm:grid-cols-4">

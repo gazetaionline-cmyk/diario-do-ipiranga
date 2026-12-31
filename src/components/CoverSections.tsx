@@ -300,30 +300,38 @@ interface SectionLandingProps {
 
 const SECTION_DESCRIPTIONS: Record<
   Exclude<PortalSection, 'Capa' | 'Notícias'>,
-  { title: string; subtitle: string; ctaLabel: string }
+  { title: string; subtitle: string; localNote: string; ctaLabel: string }
 > = {
   Classificados: {
-    title: 'Classificados Gerais',
+    title: 'Classificados no Ipiranga',
     subtitle:
-      'Produtos, serviços, oportunidades e avisos locais em formato inspirado nos jornais impressos.',
+      'Produtos, móveis, eletrônicos, oportunidades de compra e venda e avisos locais entre moradores do Ipiranga e região.',
+    localNote:
+      'Anúncios publicados diretamente por moradores e comerciantes do bairro, com contato direto via WhatsApp.',
     ctaLabel: 'Publicar Classificado',
   },
   Autos: {
-    title: 'Autos & Motos',
+    title: 'Autos & Motos no Ipiranga',
     subtitle:
-      'Carros e motos anunciados na região do Ipiranga com filtros dedicados e contato direto.',
+      'Carros usados, seminovos e motos anunciados no Ipiranga, Sacomã, Cursino e zona sul de São Paulo.',
+    localNote:
+      'Compare modelos, preços e negocie diretamente com proprietários e revendas da região.',
     ctaLabel: 'Anunciar Veículo',
   },
   Imóveis: {
-    title: 'Imóveis',
+    title: 'Imóveis no Ipiranga',
     subtitle:
-      'Compra, venda e locação de imóveis residenciais e comerciais no Ipiranga e arredores.',
+      'Casas, apartamentos, sobrados e salas comerciais para venda ou locação no Ipiranga e bairros vizinhos.',
+    localNote:
+      'Oportunidades residenciais e comerciais próximas ao Parque da Independência, metrô Sacomã, Alto do Ipiranga e Vila Monumento.',
     ctaLabel: 'Anunciar Imóvel',
   },
   'Guia Comercial': {
-    title: 'Guia Comercial do Ipiranga',
+    title: 'Guia Comercial e Serviços no Ipiranga',
     subtitle:
-      'Encontre comércios, clínicas, oficinas, restaurantes e prestadores de serviço do bairro.',
+      'Encontre empresas, lojas, clínicas, oficinas, restaurantes, eletricistas e prestadores de serviço do bairro.',
+    localNote:
+      'Valorize o comércio local: descubra profissionais e estabelecimentos recomendados no Ipiranga e região.',
     ctaLabel: 'Cadastrar Empresa',
   },
 };
@@ -357,11 +365,14 @@ export function SectionLanding({
           >
             <Newspaper className="h-3.5 w-3.5" />← Voltar para a Capa
           </button>
-          <h2 className="font-newspaper-title text-2xl font-extrabold text-[#0f2342] sm:text-3xl">
+          <h1 className="font-newspaper-title text-2xl font-extrabold text-[#0f2342] sm:text-3xl">
             {meta.title}
-          </h2>
-          <p className="font-newspaper-body mt-1 text-sm text-[#1e3a5f]">
+          </h1>
+          <p className="font-newspaper-body mt-1 max-w-2xl text-sm text-[#1e3a5f]">
             {meta.subtitle}
+          </p>
+          <p className="font-newspaper-body mt-1 max-w-2xl text-xs text-[#486581]">
+            {meta.localNote}
           </p>
         </div>
 

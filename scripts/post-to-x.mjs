@@ -24,20 +24,18 @@ function getSaoPauloHour() {
   const parts = new Intl.DateTimeFormat('en-US', {
     timeZone: 'America/Sao_Paulo',
     hour: '2-digit',
-    hour12: false,
+    hourCycle: 'h23',
   }).formatToParts(new Date());
-  const hourStr = parts.find((p) => p.type === 'hour')?.value || '8';
-  return Number.parseInt(hourStr, 10) || 8;
+  const hourStr = parts.find((p) => p.type === 'hour')?.value || '0';
+  const parsed = Number.parseInt(hourStr, 10);
+  return Number.isFinite(parsed) ? parsed % 24 : 0;
 }
 
 function getSlotLabel() {
   if (process.env.X_SLOT_LABEL?.trim()) {
     return process.env.X_SLOT_LABEL.trim();
   }
-  const hour = getSaoPauloHour();
-  if (hour < 12) return '08h';
-  if (hour < 16) return '14h';
-  return '18h';
+  return `${String(getSaoPauloHour()).padStart(2, '0')}h`;
 }
 
 function slugifyTitle(value) {
@@ -303,7 +301,30 @@ async function main() {
   const db = getFirestore();
   const geminiKey = process.env.GEMINI_API_KEY || '';
   const dryRun = process.env.DRY_RUN === 'true';
+  const skipScheduleCheck = process.env.SKIP_SCHEDULE_CHECK === 'true';
+  const currentHour = getSaoPauloHour();
   const slotLabel = getSlotLabel();
+
+  if (!skipScheduleCheck && !dryRun) {
+    const settingsSnap = await db.collection('settings').doc('newspaper').get();
+    const rawSocialHours = settingsSnap.data()?.socialScheduleHours;
+    const enabledHours = Array.isArray(rawSocialHours)
+      ? rawSocialHours
+          .map((h) => Number(h))
+          .filter((h) => Number.isInteger(h) && h >= 0 && h <= 23)
+      : [8, 14, 18];
+
+    if (!enabledHours.includes(currentHour)) {
+      console.log(
+        `Horário atual (${slotLabel} BRT) não está nos horários configurados para redes sociais (${
+          enabledHours.length > 0
+            ? enabledHours.map((h) => `${String(h).padStart(2, '0')}h`).join(', ')
+            : 'nenhum'
+        }). Pulando.`
+      );
+      return;
+    }
+  }
   const cutoffIso = new Date(
     Date.now() - LOOKBACK_HOURS * 60 * 60 * 1000
   ).toISOString();

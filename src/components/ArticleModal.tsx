@@ -57,9 +57,9 @@ export function ArticleModal({ article, onClose }: ArticleModalProps) {
             <span className="text-xs font-bold uppercase tracking-widest text-amber-800">
               {article.category}
             </span>
-            <h2 className="font-newspaper-title mt-1 text-2xl font-extrabold leading-tight text-[#0f2342] sm:text-3xl">
+            <h1 className="font-newspaper-title mt-1 text-2xl font-extrabold leading-tight text-[#0f2342] sm:text-3xl">
               {article.title}
-            </h2>
+            </h1>
           </div>
           <button
             type="button"

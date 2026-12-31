@@ -220,25 +220,63 @@ export function App() {
           '@context': 'https://schema.org',
           '@type': 'NewsArticle',
           headline: activeArticle.title,
-          description: activeArticle.subtitle,
+          description: activeArticle.subtitle || activeArticle.content.slice(0, 155),
           image: activeArticle.imageUrl ? [activeArticle.imageUrl] : undefined,
           datePublished: activeArticle.publishedAt,
+          dateModified: activeArticle.publishedAt,
           author: { '@type': 'Person', name: activeArticle.author },
-          mainEntityOfPage: articleUrl,
+          publisher: {
+            '@type': 'NewsMediaOrganization',
+            name: settings.title,
+            url: baseUrl,
+            logo: {
+              '@type': 'ImageObject',
+              url: `${baseUrl}/logo-ipiranga.png`,
+            },
+          },
+          mainEntityOfPage: {
+            '@type': 'WebPage',
+            '@id': articleUrl,
+          },
         },
       });
       return;
     }
 
     const sectionPath = SECTION_TO_PATH[activeSection];
-    const sectionTitle =
-      activeSection === 'Capa'
-        ? `${settings.title} | Classificados, Notícias e Serviços`
-        : `${activeSection} no ${activeRegion} — ${settings.title}`;
+    const sectionSeoMap: Record<PortalSection, { title: string; description: string }> = {
+      Capa: {
+        title: `${settings.title} | Classificados, Notícias e Serviços`,
+        description:
+          'Encontre classificados, carros, imóveis, empresas, serviços e notícias do Ipiranga e região. Divulgue seu negócio e anuncie no portal regional.',
+      },
+      Classificados: {
+        title: `Classificados no ${activeRegion} — ${settings.title}`,
+        description: `Classificados locais no ${activeRegion} e região: produtos, móveis, eletrônicos, oportunidades e anúncios gratuitos ou em destaque.`,
+      },
+      Autos: {
+        title: `Autos & Motos no ${activeRegion} — ${settings.title}`,
+        description: `Carros usados, seminovos e motos à venda no ${activeRegion} e zona sul de São Paulo com contato direto via WhatsApp.`,
+      },
+      Imóveis: {
+        title: `Imóveis no ${activeRegion} — ${settings.title}`,
+        description: `Casas, apartamentos, sobrados e salas comerciais para venda e locação no ${activeRegion} e arredores.`,
+      },
+      'Guia Comercial': {
+        title: `Guia Comercial e Serviços no ${activeRegion} — ${settings.title}`,
+        description: `Empresas, comércios, oficinas, clínicas, restaurantes e prestadores de serviço recomendados no ${activeRegion}.`,
+      },
+      Notícias: {
+        title: `Notícias do ${activeRegion} e Região — ${settings.title}`,
+        description: `Notícias locais do ${activeRegion}, Sacomã, Vila Monumento, Cursino e zona sul de São Paulo atualizadas diariamente.`,
+      },
+    };
+
+    const currentSectionSeo = sectionSeoMap[activeSection];
 
     updatePageSeo({
-      title: sectionTitle,
-      description: settings.subtitle,
+      title: currentSectionSeo.title,
+      description: currentSectionSeo.description,
       url: `${baseUrl}${sectionPath}`,
       structuredData: {
         '@context': 'https://schema.org',
@@ -458,6 +496,7 @@ export function App() {
         }}
         activeRegion={activeRegion}
         onSelectRegion={setActiveRegion}
+        suppressH1={Boolean(activeArticle)}
       />
 
       {toastMessage && (
@@ -557,7 +596,7 @@ export function App() {
                     <div className="mt-2.5 overflow-hidden border border-[#0f2342]/20 sm:mt-4">
                       <img
                         src={featuredArticle.imageUrl}
-                        alt={featuredArticle.title}
+                        alt={`${featuredArticle.title} — ${featuredArticle.category} no Ipiranga`}
                         className="h-44 w-full object-cover transition duration-300 group-hover:scale-[1.01] sm:h-72"
                       />
                     </div>
@@ -666,7 +705,8 @@ export function App() {
                           <div className="mt-2 overflow-hidden border border-[#0f2342]/20 sm:mt-3">
                             <img
                               src={art.imageUrl}
-                              alt={art.title}
+                              alt={`${art.title} — ${art.category} no Ipiranga`}
+                              loading="lazy"
                               className="h-32 w-full object-cover sm:h-40"
                             />
                           </div>
