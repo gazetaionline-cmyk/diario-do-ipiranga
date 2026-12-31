@@ -153,9 +153,9 @@ function autoStructurePlainText(rawContent: string): string {
 
     let processed = line;
 
-    // Quebra marcadores de rodadas/fases/grupos em subtítulos
+    // Quebra apenas marcadores inequívocos de rodadas/seções (sem palavras soltas no meio de frases)
     processed = processed.replace(
-      /\s+(\d+ª\s+rodada|Fase\s+final|Quartas\s+de\s+final|Semifinais|Final|Serviço|Onde\s+assistir)\b/gi,
+      /\s+(\d+ª\s+rodada|Serviço:|Onde\s+assistir:)/g,
       '\n\n<h3>$1</h3>\n'
     );
 
@@ -164,9 +164,6 @@ function autoStructurePlainText(rawContent: string): string {
       /\s+(\d{1,2}\/\d{1,2}(?:\/\d{2,4})?,?\s*(?:às\s+\d{1,2}h(?:\d{2})?)?\s*[–-])/g,
       '\n- <strong>$1</strong>'
     );
-
-    // Quebra "+ Veja..." no início ou meio do texto
-    processed = processed.replace(/(?:^|\s)\+\s+(Veja\b[^.!?\n]{4,70})/g, '\n\n<strong>+ $1</strong>');
 
     const subLines = processed
       .split('\n')
