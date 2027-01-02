@@ -160,7 +160,11 @@ export async function getAds(): Promise<Ad[]> {
     .map(normalizeStatus);
 }
 
-export async function uploadAdImage(blob: Blob, filename: string): Promise<string> {
+async function uploadImageToFolder(
+  folder: 'ads' | 'articles',
+  blob: Blob,
+  filename: string
+): Promise<string> {
   if (!isFirebaseConfigured || !storage) {
     return blobToDataUrl(blob);
   }
@@ -170,12 +174,23 @@ export async function uploadAdImage(blob: Blob, filename: string): Promise<strin
   const baseName = filename.replace(/\.[^.]+$/, '');
   const ext = isWebp ? 'webp' : 'jpg';
 
-  const storageRef = ref(storage, `ads/${Date.now()}-${baseName}.${ext}`);
+  const storageRef = ref(storage, `${folder}/${Date.now()}-${baseName}.${ext}`);
   await uploadBytes(storageRef, blob, {
     contentType,
     cacheControl: 'public, max-age=31536000',
   });
   return getDownloadURL(storageRef);
+}
+
+export async function uploadAdImage(blob: Blob, filename: string): Promise<string> {
+  return uploadImageToFolder('ads', blob, filename);
+}
+
+export async function uploadArticleImage(
+  blob: Blob,
+  filename: string
+): Promise<string> {
+  return uploadImageToFolder('articles', blob, filename);
 }
 
 export async function createAd(adInput: Omit<Ad, 'id'>): Promise<Ad> {

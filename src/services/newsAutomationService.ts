@@ -151,11 +151,20 @@ export async function fetchTrendingRegionalNews(
   );
 }
 
-function formatFallbackContent(
+function buildFallbackSubtitle(
   description: string,
   title: string,
-  sourceName: string
+  category: string
 ): string {
+  const raw = (description || '').replace(/\s+/g, ' ').trim();
+  if (raw && raw.toLowerCase() !== (title || '').trim().toLowerCase()) {
+    if (raw.length <= 150) return raw;
+    return `${raw.slice(0, 147).trimEnd()}...`;
+  }
+  return `Cobertura ${category} — Diário do Ipiranga`;
+}
+
+function formatFallbackContent(description: string, title: string): string {
   const raw = (description || title || '').trim();
   const lines = raw
     .split('\n')
@@ -180,9 +189,6 @@ function formatFallbackContent(
   if (paragraphs.length === 0 && raw) {
     paragraphs.push(raw);
   }
-  if (sourceName) {
-    paragraphs.push(`<em>Com informações de ${sourceName}.</em>`);
-  }
   return paragraphs.join('\n\n');
 }
 
@@ -204,10 +210,10 @@ export async function rewriteNewsWithGemini(
 
   const fallbackArticle: Omit<Article, 'id'> = {
     title: item.title,
-    subtitle: `Atualização regional (${item.topic}) — Fonte: ${item.sourceName}`,
+    subtitle: buildFallbackSubtitle(item.description, item.title, defaultCategory),
     category: defaultCategory,
-    author: `Redação Auto (${item.sourceName})`,
-    content: formatFallbackContent(item.description, item.title, item.sourceName),
+    author: `Redação ${defaultCategory}`,
+    content: formatFallbackContent(item.description, item.title),
     imageUrl: fallbackImage,
     featured: false,
     publishedAt: nowIso,
@@ -224,14 +230,15 @@ export async function rewriteNewsWithGemini(
 
   const prompt = `Você é editor do jornal regional "Diário do Ipiranga" (São Paulo).
 Reescreva a notícia abaixo em português do Brasil com texto 100% original (sem copiar frases), tom jornalístico claro, envolvente, escaneável e útil para moradores do Ipiranga e São Paulo.
+Escreva uma matéria completa e autossuficiente (com quem, o quê, quando, onde, números e contexto) para que o leitor entenda tudo sem precisar sair do site. NÃO mencione o nome do veículo de origem no texto nem escreva "Com informações de...".
 Responda APENAS um JSON válido com as chaves:
 - "title": manchete objetiva e atrativa (máx 90 caracteres)
 - "subtitle": linha fina / resumo (máx 140 caracteres)
 - "category": uma destas opções exatas: ${categories.join(', ')}
-- "content": matéria completa em 3 a 4 parágrafos curtos e bem estruturados (separados por quebra de linha dupla "\n\n"), encerrando com "<em>Com informações de ${item.sourceName}.</em>" (se houver fonte externa). Para deixar a leitura atrativa no estilo jornalístico, formate o texto usando APENAS estas marcações quando fizer sentido (sem exageros):
+- "content": matéria completa em 3 a 4 parágrafos curtos e bem estruturados (separados por quebra de linha dupla "\n\n"). Para deixar a leitura atrativa no estilo jornalístico, formate o texto usando APENAS estas marcações quando fizer sentido (sem exageros):
   * <h3>Subtítulo curto</h3> em linha própria para dividir seções e guiar o olho do leitor
   * <strong>termo</strong> para destacar nomes, números, datas, locais, decisões ou fatos centrais
-  * <em>termo</em> para ênfase leve, expressões em outro idioma ou créditos
+  * <em>termo</em> para ênfase leve ou expressões em outro idioma
   * <blockquote>citação ou destaque</blockquote> em linha própria se houver fala ou trecho marcante
   * "- item" em linhas próprias caso haja lista de serviços, impactos ou pontos-chave
   * <link>url</link> se houver algum link/vídeo do YouTube na notícia base que deva permanecer clicável
@@ -241,7 +248,6 @@ Responda APENAS um JSON válido com as chaves:
 Notícia base:
 Título: ${item.title}
 Resumo: ${item.description}
-Fonte: ${item.sourceName}
 Tópico: ${item.topic}`;
 
   try {
@@ -276,7 +282,7 @@ Tópico: ${item.topic}`;
       title: String(parsed.title || fallbackArticle.title).slice(0, 120),
       subtitle: String(parsed.subtitle || fallbackArticle.subtitle).slice(0, 180),
       category: chosenCategory,
-      author: `Redação IA • ${item.sourceName}`,
+      author: `Redação ${chosenCategory}`,
       content: String(parsed.content || fallbackArticle.content),
       imageUrl: topicImg,
       featured: false,

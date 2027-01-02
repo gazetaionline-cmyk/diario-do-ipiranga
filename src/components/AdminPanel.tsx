@@ -30,6 +30,10 @@ import {
   Wand2,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import {
+  ArticleImageField,
+  type PendingArticleImage,
+} from './ArticleImageField';
 import { RichArticleContent } from './RichArticleContent';
 import { auth, isFirebaseConfigured } from '../lib/firebase';
 import {
@@ -63,6 +67,7 @@ import {
   saveArticle,
   saveSettings,
   updateAdStatus,
+  uploadArticleImage,
 } from '../services/newspaperService';
 import type {
   Ad,
@@ -107,6 +112,9 @@ export function AdminPanel({
   );
   const [artAuthor, setArtAuthor] = useState('Redação');
   const [artImageUrl, setArtImageUrl] = useState('');
+  const [pendingArticleImage, setPendingArticleImage] =
+    useState<PendingArticleImage | null>(null);
+  const [savingArticle, setSavingArticle] = useState(false);
   const [artContent, setArtContent] = useState('');
   const [artFeatured, setArtFeatured] = useState(false);
   const [previewArticle, setPreviewArticle] = useState(false);
@@ -587,6 +595,10 @@ export function AdminPanel({
     setArtCategory(settings.categories[0] || 'Cidade');
     setArtAuthor('Redação');
     setArtImageUrl('');
+    if (pendingArticleImage?.previewUrl) {
+      URL.revokeObjectURL(pendingArticleImage.previewUrl);
+    }
+    setPendingArticleImage(null);
     setArtContent('');
     setArtFeatured(false);
     setPreviewArticle(false);
@@ -598,22 +610,41 @@ export function AdminPanel({
       ? articles.find((a) => a.id === editingId)
       : undefined;
 
-    await saveArticle({
-      ...(existing || {}),
-      id: editingId,
-      title: artTitle.trim(),
-      subtitle: artSubtitle.trim(),
-      category: artCategory,
-      author: artAuthor.trim() || 'Redação',
-      imageUrl: artImageUrl.trim(),
-      content: artContent.trim(),
-      featured: artFeatured,
-      publishedAt: existing?.publishedAt || new Date().toISOString(),
-      status: existing?.status || 'published',
-    });
-    resetArticleForm();
-    await onRefresh();
-    showMessage('Matéria salva e publicada no jornal!');
+    setSavingArticle(true);
+    try {
+      let finalImageUrl = artImageUrl.trim();
+      if (pendingArticleImage) {
+        finalImageUrl = await uploadArticleImage(
+          pendingArticleImage.blob,
+          pendingArticleImage.name
+        );
+      }
+
+      await saveArticle({
+        ...(existing || {}),
+        id: editingId,
+        title: artTitle.trim(),
+        subtitle: artSubtitle.trim(),
+        category: artCategory,
+        author: artAuthor.trim() || 'Redação',
+        imageUrl: finalImageUrl,
+        content: artContent.trim(),
+        featured: artFeatured,
+        publishedAt: existing?.publishedAt || new Date().toISOString(),
+        status: existing?.status || 'published',
+      });
+      resetArticleForm();
+      await onRefresh();
+      showMessage('Matéria salva e publicada no jornal!');
+    } catch (err) {
+      showMessage(
+        err instanceof Error
+          ? err.message
+          : 'Erro ao salvar a matéria ou enviar a imagem.'
+      );
+    } finally {
+      setSavingArticle(false);
+    }
   };
 
   const handleImproveArticleWithAI = async () => {
@@ -659,6 +690,10 @@ export function AdminPanel({
     setArtCategory(art.category);
     setArtAuthor(art.author);
     setArtImageUrl(art.imageUrl);
+    if (pendingArticleImage?.previewUrl) {
+      URL.revokeObjectURL(pendingArticleImage.previewUrl);
+    }
+    setPendingArticleImage(null);
     setArtContent(art.content);
     setArtFeatured(art.featured);
   };
@@ -1030,12 +1065,12 @@ export function AdminPanel({
                 className="border border-stone-400 bg-white px-3 py-2 text-sm"
               />
             </div>
-            <input
-              type="url"
-              value={artImageUrl}
-              onChange={(e) => setArtImageUrl(e.target.value)}
-              placeholder="URL da imagem (opcional)"
-              className="w-full border border-stone-400 bg-white px-3 py-2 text-sm"
+            <ArticleImageField
+              imageUrl={artImageUrl}
+              onImageUrlChange={setArtImageUrl}
+              pendingImage={pendingArticleImage}
+              onPendingImageChange={setPendingArticleImage}
+              variant="admin"
             />
             <div className="space-y-1.5">
               <div className="flex flex-wrap items-center gap-1.5 border border-stone-300 bg-stone-100 px-2 py-1.5">
@@ -1179,10 +1214,19 @@ export function AdminPanel({
             <div className="flex gap-2">
               <button
                 type="submit"
-                className="inline-flex flex-1 items-center justify-center gap-1 bg-stone-900 py-2 text-xs font-bold uppercase text-white hover:bg-amber-700"
+                disabled={savingArticle}
+                className="inline-flex flex-1 items-center justify-center gap-1 bg-stone-900 py-2 text-xs font-bold uppercase text-white hover:bg-amber-700 disabled:opacity-60"
               >
-                <Plus className="h-3.5 w-3.5" />
-                {editingId ? 'Atualizar' : 'Publicar Matéria'}
+                {savingArticle ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Plus className="h-3.5 w-3.5" />
+                )}
+                {savingArticle
+                  ? 'Salvando...'
+                  : editingId
+                    ? 'Atualizar'
+                    : 'Publicar Matéria'}
               </button>
               {editingId && (
                 <button

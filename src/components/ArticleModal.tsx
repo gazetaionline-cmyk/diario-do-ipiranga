@@ -1,4 +1,4 @@
-import { Check, Copy, ExternalLink, Eye, MessageCircle, Share2, X } from 'lucide-react';
+import { Check, Copy, Eye, MessageCircle, Share2, X } from 'lucide-react';
 import { useState } from 'react';
 import type { Article } from '../types/newspaper';
 import { RichArticleContent } from './RichArticleContent';
@@ -166,17 +166,18 @@ export function ArticleModal({ article, onClose }: ArticleModalProps) {
         </div>
 
         {article.sourceUrl && (
-          <div className="mt-4 pt-2">
+          <p className="mt-4 border-t border-[#0f2342]/10 pt-3 text-xs text-[#627d98]">
+            Referência:{' '}
             <a
               href={article.sourceUrl}
               target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 bg-[#0f2342] px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-[#fdfbf3] transition hover:bg-amber-700 sm:w-auto"
+              rel="noopener noreferrer nofollow"
+              className="underline decoration-[#627d98]/50 underline-offset-2 transition hover:text-[#0f2342]"
             >
-              <ExternalLink className="h-4 w-4" />
-              Ver matéria / vídeo na fonte original ({article.sourceName || 'link'})
+              {article.sourceName || 'fonte original'}
             </a>
-          </div>
+            {' '}— caso queira conferir mais detalhes na publicação de origem.
+          </p>
         )}
       </div>
     </div>

@@ -567,16 +567,20 @@ async function findPublishedArticleBySlugPart(
   return null;
 }
 
-function resolveAbsoluteImageUrl(rawUrl: string, origin: string): string {
+function resolveOptionalImageUrl(rawUrl: string, origin: string): string {
   const trimmed = rawUrl.trim();
-  if (!trimmed) return `${origin}/logo-ipiranga.png`;
+  if (!trimmed) return '';
   if (trimmed.startsWith('https://') || trimmed.startsWith('http://')) {
     return trimmed;
   }
   if (trimmed.startsWith('/')) {
     return `${origin}${trimmed}`;
   }
-  return `${origin}/logo-ipiranga.png`;
+  return '';
+}
+
+function resolveAbsoluteImageUrl(rawUrl: string, origin: string): string {
+  return resolveOptionalImageUrl(rawUrl, origin) || `${origin}/logo-ipiranga.png`;
 }
 
 function buildSeoHeadTags(params: {
@@ -1221,7 +1225,7 @@ async function getTopDailyArticles(
         title,
         summary: cleanArticleSummary(data.subtitle, data.content),
         category: String(data.category || 'Ipiranga').trim(),
-        imageUrl: resolveAbsoluteImageUrl(String(data.imageUrl || ''), siteUrl),
+        imageUrl: resolveOptionalImageUrl(String(data.imageUrl || ''), siteUrl),
         articleUrl: `${siteUrl}${path}`,
         publishedAt,
         featured: Boolean(data.featured),
@@ -1239,6 +1243,13 @@ async function getTopDailyArticles(
   if (featuredIndex > 0) {
     const [featuredItem] = recentWindow.splice(featuredIndex, 1);
     return [featuredItem, ...recentWindow.slice(0, maxItems - 1)];
+  }
+  if (featuredIndex === -1 && !recentWindow[0]?.imageUrl) {
+    const firstWithImageIndex = recentWindow.findIndex((item) => Boolean(item.imageUrl));
+    if (firstWithImageIndex > 0) {
+      const [heroWithImage] = recentWindow.splice(firstWithImageIndex, 1);
+      return [heroWithImage, ...recentWindow.slice(0, maxItems - 1)];
+    }
   }
   return recentWindow.slice(0, maxItems);
 }
@@ -1329,12 +1340,18 @@ function buildDailyDigestEmailHtml(opts: {
   const heroHtml = hero
     ? `<tr>
         <td style="padding:18px 16px 14px 16px;">
-          <a href="${escapeXml(hero.articleUrl)}" style="display:block;text-decoration:none;">
+          ${
+            hero.imageUrl
+              ? `<a href="${escapeXml(hero.articleUrl)}" style="display:block;text-decoration:none;">
             <img src="${escapeXml(hero.imageUrl)}" alt="${escapeXml(
-        hero.title
-      )}" width="568" style="width:100%;max-width:568px;height:auto;display:block;border:1px solid #cbd5e1;" />
-          </a>
-          <div style="margin-top:12px;font-family:Arial,Helvetica,sans-serif;font-size:11px;font-weight:bold;letter-spacing:0.1em;text-transform:uppercase;color:#1e3a5f;">
+                  hero.title
+                )}" width="568" style="width:100%;max-width:568px;height:auto;display:block;border:1px solid #cbd5e1;" />
+          </a>`
+              : ''
+          }
+          <div style="${
+            hero.imageUrl ? 'margin-top:12px;' : ''
+          }font-family:Arial,Helvetica,sans-serif;font-size:11px;font-weight:bold;letter-spacing:0.1em;text-transform:uppercase;color:#1e3a5f;">
             ${escapeXml(hero.category)} • Manchete do dia
           </div>
           <h2 style="margin:6px 0 10px 0;font-family:Georgia,'Times New Roman',serif;font-size:22px;line-height:1.25;color:#0f2342;">
@@ -1363,15 +1380,19 @@ function buildDailyDigestEmailHtml(opts: {
       (art) => `<tr>
         <td style="padding:16px;border-top:1px solid #cbd5e1;">
           <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
-            <tr>
+            ${
+              art.imageUrl
+                ? `<tr>
               <td style="padding-bottom:10px;">
                 <a href="${escapeXml(art.articleUrl)}" style="display:block;text-decoration:none;">
                   <img src="${escapeXml(art.imageUrl)}" alt="${escapeXml(
-        art.title
-      )}" width="568" style="width:100%;max-width:568px;height:auto;display:block;border:1px solid #cbd5e1;" />
+                    art.title
+                  )}" width="568" style="width:100%;max-width:568px;height:auto;display:block;border:1px solid #cbd5e1;" />
                 </a>
               </td>
-            </tr>
+            </tr>`
+                : ''
+            }
             <tr>
               <td>
                 <div style="font-family:Arial,Helvetica,sans-serif;font-size:11px;font-weight:bold;letter-spacing:0.08em;text-transform:uppercase;color:#1e3a5f;">

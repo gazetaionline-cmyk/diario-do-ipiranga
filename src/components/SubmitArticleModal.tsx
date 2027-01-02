@@ -1,8 +1,12 @@
 import type { User } from 'firebase/auth';
 import { Loader2, PenLine, ShieldCheck, X } from 'lucide-react';
 import { useState } from 'react';
-import { saveArticle } from '../services/newspaperService';
+import { saveArticle, uploadArticleImage } from '../services/newspaperService';
 import type { NewspaperSettings, UserProfile } from '../types/newspaper';
+import {
+  ArticleImageField,
+  type PendingArticleImage,
+} from './ArticleImageField';
 
 interface SubmitArticleModalProps {
   isOpen: boolean;
@@ -29,6 +33,8 @@ export function SubmitArticleModal({
   const [author, setAuthor] = useState(user?.displayName || '');
   const [content, setContent] = useState('');
   const [imageUrl, setImageUrl] = useState('');
+  const [pendingImage, setPendingImage] =
+    useState<PendingArticleImage | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
@@ -53,12 +59,20 @@ export function SubmitArticleModal({
     setError('');
     setSubmitting(true);
     try {
+      let finalImageUrl = imageUrl.trim();
+      if (pendingImage) {
+        finalImageUrl = await uploadArticleImage(
+          pendingImage.blob,
+          pendingImage.name
+        );
+      }
+
       await saveArticle({
         title: title.trim(),
         subtitle: subtitle.trim(),
         category,
         author: author.trim() || user.displayName || 'Colaborador',
-        imageUrl: imageUrl.trim(),
+        imageUrl: finalImageUrl,
         content: content.trim(),
         featured: false,
         publishedAt: new Date().toISOString(),
@@ -67,6 +81,10 @@ export function SubmitArticleModal({
         submittedByUid: user.uid,
         submittedByCpf: profile.cpf,
       });
+      if (pendingImage?.previewUrl) {
+        URL.revokeObjectURL(pendingImage.previewUrl);
+      }
+      setPendingImage(null);
       onSubmitted();
       onClose();
     } catch (err) {
@@ -186,18 +204,13 @@ export function SubmitArticleModal({
             </div>
           </div>
 
-          <div>
-            <label className="block text-xs font-bold uppercase text-[#0f2342]">
-              URL de imagem (opcional)
-            </label>
-            <input
-              type="url"
-              value={imageUrl}
-              onChange={(e) => setImageUrl(e.target.value)}
-              placeholder="https://..."
-              className="mt-1 min-h-[42px] w-full border border-[#0f2342]/30 bg-white px-3 py-2 text-sm"
-            />
-          </div>
+          <ArticleImageField
+            imageUrl={imageUrl}
+            onImageUrlChange={setImageUrl}
+            pendingImage={pendingImage}
+            onPendingImageChange={setPendingImage}
+            variant="modal"
+          />
 
           <div>
             <label className="block text-xs font-bold uppercase text-[#0f2342]">

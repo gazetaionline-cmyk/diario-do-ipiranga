@@ -191,7 +191,16 @@ async function generateArticleImageWithGemini(title, category, apiKey, bucket) {
   }
 }
 
-function formatFallbackContent(description, title, sourceName) {
+function buildFallbackSubtitle(description, title, category) {
+  const raw = (description || '').replace(/\s+/g, ' ').trim();
+  if (raw && raw.toLowerCase() !== (title || '').trim().toLowerCase()) {
+    if (raw.length <= 150) return raw;
+    return `${raw.slice(0, 147).trimEnd()}...`;
+  }
+  return `Cobertura ${category} — Diário do Ipiranga`;
+}
+
+function formatFallbackContent(description, title) {
   const raw = (description || title || '').trim();
   const lines = raw
     .split('\n')
@@ -216,38 +225,37 @@ function formatFallbackContent(description, title, sourceName) {
   if (paragraphs.length === 0 && raw) {
     paragraphs.push(raw);
   }
-  paragraphs.push(`<em>Com informações de ${sourceName}.</em>`);
   return paragraphs.join('\n\n');
 }
 
 async function rewriteWithGemini(item, apiKey) {
   const fallback = {
     title: item.title,
-    subtitle: `Cobertura ${item.category} — Fonte: ${item.sourceName}`,
+    subtitle: buildFallbackSubtitle(item.description, item.title, item.category),
     category: item.category,
-    author: `Redação Auto • ${item.sourceName}`,
-    content: formatFallbackContent(item.description, item.title, item.sourceName),
+    author: `Redação ${item.category}`,
+    content: formatFallbackContent(item.description, item.title),
   };
 
   if (!apiKey) return fallback;
 
   const prompt = `Você é editor do jornal regional "Diário do Ipiranga" (São Paulo).
 Reescreva a notícia abaixo em português do Brasil com texto 100% original (sem copiar frases), tom jornalístico claro, envolvente e fácil de ler (escaneável).
+Escreva uma matéria completa e autossuficiente (com quem, o quê, quando, onde, números e contexto) para que o leitor entenda tudo sem precisar sair do site. NÃO mencione o nome do veículo de origem no texto nem escreva "Com informações de...".
 Responda APENAS um JSON válido com as chaves:
 - "title": manchete objetiva e atrativa (máx 100 caracteres)
 - "subtitle": linha fina / resumo (máx 160 caracteres)
 - "category": uma de: ${CATEGORIES.join(', ')}
-- "content": matéria completa em 3 a 4 parágrafos curtos e bem espaçados (separados por quebra de linha dupla "\n\n"), encerrando com "<em>Com informações de ${item.sourceName}.</em>". Para deixar a leitura atrativa, use APENAS estas marcações quando fizer sentido (sem exageros):
+- "content": matéria completa em 3 a 4 parágrafos curtos e bem espaçados (separados por quebra de linha dupla "\n\n"). Para deixar a leitura atrativa, use APENAS estas marcações quando fizer sentido (sem exageros):
   * <h3>Subtítulo curto</h3> em linha própria para dividir seções e guiar a leitura
   * <strong>termo</strong> para destacar fatos centrais, nomes, locais, números e datas importantes
-  * <em>termo</em> para ênfase leve, termos estrangeiros ou créditos
+  * <em>termo</em> para ênfase leve ou termos estrangeiros
   * <blockquote>frase de impacto ou resumo-chave</blockquote> em linha própria para destacar um ponto marcante
   * "- item" em linhas próprias caso haja uma lista de pontos, serviços ou impactos
   Não use tags como <p>, <br>, <div> ou <span>.
 
 Título: ${item.title}
-Resumo: ${item.description}
-Fonte: ${item.sourceName}`;
+Resumo: ${item.description}`;
 
   try {
     const res = await fetch(
@@ -266,11 +274,14 @@ Fonte: ${item.sourceName}`;
     const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
     if (!text) return fallback;
     const parsed = JSON.parse(text);
+    const chosenCategory = CATEGORIES.includes(parsed.category)
+      ? parsed.category
+      : item.category;
     return {
       title: String(parsed.title || fallback.title).slice(0, 120),
       subtitle: String(parsed.subtitle || fallback.subtitle).slice(0, 180),
-      category: CATEGORIES.includes(parsed.category) ? parsed.category : item.category,
-      author: `Redação IA • ${item.sourceName}`,
+      category: chosenCategory,
+      author: `Redação ${chosenCategory}`,
       content: String(parsed.content || fallback.content),
     };
   } catch {
