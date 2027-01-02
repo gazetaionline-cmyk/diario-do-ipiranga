@@ -8,6 +8,10 @@ import {
   shareArticle,
 } from '../utils/shareArticle';
 import {
+  cleanDisplaySubtitle,
+  formatArticleAttribution,
+} from '../utils/articleAuthor';
+import {
   getArticleXShareUrl,
   X_PROFILE_HANDLE,
   X_PROFILE_URL,
@@ -71,15 +75,28 @@ export function ArticleModal({ article, onClose }: ArticleModalProps) {
           </button>
         </div>
 
-        <p className="font-newspaper-body mt-3 text-base italic text-[#1e3a5f]">
-          {article.subtitle}
-        </p>
+        {cleanDisplaySubtitle(article.subtitle) && (
+          <p className="font-newspaper-body mt-3 text-base italic text-[#1e3a5f]">
+            {cleanDisplaySubtitle(article.subtitle)}
+          </p>
+        )}
 
         <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-[#486581]">
-          <span>
-            Por <strong className="text-[#0f2342]">{article.author}</strong> •{' '}
-            {dateLabel}
-          </span>
+          {(() => {
+            const { authorLabel, sourceLabel } =
+              formatArticleAttribution(article);
+            return (
+              <span>
+                Por <strong className="text-[#0f2342]">{authorLabel}</strong>
+                {sourceLabel && (
+                  <span className="ml-1 text-[10px] font-normal italic text-[#627d98]">
+                    • {sourceLabel}
+                  </span>
+                )}{' '}
+                • {dateLabel}
+              </span>
+            );
+          })()}
           <span className="inline-flex items-center gap-1 text-[11px] text-[#627d98]">
             • <Eye className="h-3 w-3" /> {article.views ?? 0}
           </span>

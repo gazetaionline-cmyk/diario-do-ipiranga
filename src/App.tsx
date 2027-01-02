@@ -16,6 +16,10 @@ import {
 import { CoverStatsBar } from './components/CoverStatsBar';
 import { NewsArchiveSection } from './components/NewsArchiveSection';
 import { X_PROFILE_HANDLE, X_PROFILE_URL } from './utils/socialLinks';
+import {
+  cleanDisplaySubtitle,
+  formatArticleAttribution,
+} from './utils/articleAuthor';
 import { NewsletterBox } from './components/NewsletterBox';
 import { stripArticleLinkTags } from './components/RichArticleContent';
 import { NewspaperHeader } from './components/NewspaperHeader';
@@ -580,13 +584,26 @@ export function App() {
                   <h2 className="font-newspaper-title mt-1 text-2xl font-extrabold leading-tight text-[#0f2342] group-hover:underline sm:text-4xl">
                     {featuredArticle.title}
                   </h2>
-                  <p className="font-newspaper-body mt-1.5 text-sm text-[#1e3a5f] sm:mt-2 sm:text-base">
-                    {featuredArticle.subtitle}
-                  </p>
+                  {cleanDisplaySubtitle(featuredArticle.subtitle) && (
+                    <p className="font-newspaper-body mt-1.5 text-sm text-[#1e3a5f] sm:mt-2 sm:text-base">
+                      {cleanDisplaySubtitle(featuredArticle.subtitle)}
+                    </p>
+                  )}
                   <div className="mt-1.5 flex items-center justify-between gap-2 text-xs text-[#486581] sm:mt-2">
-                    <span>
-                      Por <strong>{featuredArticle.author}</strong>
-                    </span>
+                    {(() => {
+                      const { authorLabel, sourceLabel } =
+                        formatArticleAttribution(featuredArticle);
+                      return (
+                        <span>
+                          Por <strong>{authorLabel}</strong>
+                          {sourceLabel && (
+                            <span className="ml-1 text-[10px] font-normal italic text-[#627d98]">
+                              • {sourceLabel}
+                            </span>
+                          )}
+                        </span>
+                      );
+                    })()}
                     <span className="inline-flex items-center gap-1 text-[11px] text-[#627d98]">
                       <Eye className="h-3 w-3" />
                       {featuredArticle.views ?? 0}
@@ -711,12 +728,27 @@ export function App() {
                             />
                           </div>
                         )}
-                        <p className="font-newspaper-body mt-2 line-clamp-3 text-sm text-[#1e3a5f]">
-                          {art.subtitle}
-                        </p>
+                        {cleanDisplaySubtitle(art.subtitle) && (
+                          <p className="font-newspaper-body mt-2 line-clamp-3 text-sm text-[#1e3a5f]">
+                            {cleanDisplaySubtitle(art.subtitle)}
+                          </p>
+                        )}
                       </div>
                       <div className="mt-3 flex items-center justify-between gap-2 text-xs font-semibold text-[#486581]">
-                        <span className="truncate">Por {art.author}</span>
+                        {(() => {
+                          const { authorLabel, sourceLabel } =
+                            formatArticleAttribution(art);
+                          return (
+                            <span className="truncate">
+                              Por {authorLabel}
+                              {sourceLabel && (
+                                <span className="ml-1 text-[10px] font-normal italic text-[#627d98]">
+                                  • {sourceLabel}
+                                </span>
+                              )}
+                            </span>
+                          );
+                        })()}
                         <div className="flex shrink-0 items-center gap-2.5">
                           <span className="inline-flex items-center gap-1 text-[10px] font-medium text-[#627d98]">
                             <Eye className="h-3 w-3" />
